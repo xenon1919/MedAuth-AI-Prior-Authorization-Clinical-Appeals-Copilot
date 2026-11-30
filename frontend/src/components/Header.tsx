@@ -19,16 +19,12 @@ export type ActiveTab = "workstation" | "queue" | "analytics" | "policies";
 
 interface HeaderProps {
   data: AuditCaseData;
-  isMock: boolean;
-  onToggleMock: () => void;
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   data,
-  isMock,
-  onToggleMock,
   activeTab,
   onSelectTab,
 }) => {
@@ -170,20 +166,9 @@ export const Header: React.FC<HeaderProps> = ({
             {data.overall_status === "READY_FOR_APPEAL" ? "Ready for Appeal" : "Action Required"}
           </div>
 
-          {/* Mock Mode Switch */}
-          <button
-            type="button"
-            onClick={onToggleMock}
-            className="flex items-center gap-2 rounded-xl border border-slate-800 bg-[#0F172A] px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 transition shadow-xs"
-            title="Toggle between Mock Data and Live Gemini 3.8 Flash Backend"
-          >
-            <span
-              className={`h-2.5 w-2.5 rounded-full ${
-                isMock ? "bg-amber-400 animate-pulse" : "bg-emerald-400"
-              }`}
-            />
-            {isMock ? "Mock Simulator" : "Live Gemini 3.8"}
-          </button>
+          <span className="rounded-xl border border-amber-700/50 bg-amber-950/40 px-3 py-1.5 text-xs font-semibold text-amber-200">
+            Demo mode — no live AI or payer connection
+          </span>
         </div>
       </div>
     </header>

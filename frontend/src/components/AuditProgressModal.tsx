@@ -10,23 +10,23 @@ interface AuditProgressModalProps {
 
 const STEPS = [
   {
-    title: "Document Ingestion & OCR Coordinate Mapping",
-    detail: "PyMuPDF mapping word-level bounding boxes [x0, y0, x1, y1] across all uploaded pages...",
+    title: "Demo document review",
+    detail: "Showing the simulated document review steps. Scanned-document OCR is not performed.",
     duration: 600,
   },
   {
-    title: "Gemini 3.8 Flash Policy AST Deconstruction",
-    detail: "Decomposing insurer Clinical Policy Bulletin into deterministic Boolean criteria rules...",
+    title: "Sample policy criteria review",
+    detail: "No payer policy is fetched or evaluated by this demo.",
     duration: 800,
   },
   {
-    title: "Zero-Hallucination Quote Verifier Gatekeeper",
-    detail: "Cross-referencing extracted clinical quotes verbatim against raw source text...",
+    title: "Local keyword search",
+    detail: "Uploaded text may be searched for keywords; results are not verified evidence.",
     duration: 700,
   },
   {
-    title: "CMS-Compliant Appeal Letter Compilation",
-    detail: "Drafting formal medical necessity substantiation packet with exact page & line anchors...",
+    title: "Review reminder",
+    detail: "Check all patient, policy, and citation details with a qualified reviewer.",
     duration: 500,
   },
 ];
@@ -77,10 +77,10 @@ export const AuditProgressModal: React.FC<AuditProgressModalProps> = ({
           </div>
           <div>
             <h3 className="text-base font-bold text-white">
-              Running Gemini 3.8 Flash Clinical Audit
+              Running Audit Simulation
             </h3>
             <p className="text-xs text-slate-400">
-              Zero-Hallucination Verification in Progress
+              Demo animation only — no live AI or external service is connected
             </p>
           </div>
         </div>

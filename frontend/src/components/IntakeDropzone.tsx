@@ -8,8 +8,10 @@ import {
   FileWarning,
   Loader2,
   FileText,
+  RefreshCw,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+
 pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.mjs";
 
 export type DocumentCategory =
@@ -46,6 +48,9 @@ interface DocumentCard {
   size: string;
   status: "UPLOADED" | "PROCESSING" | "PARSED" | "FAILED";
   pageCount?: number;
+  file?: File;
+  category?: DocumentCategory;
+  warning?: string;
 }
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
@@ -64,6 +69,10 @@ const extractPDFText = async (
   const pdf = await pdfjsLib.getDocument({
     data: new Uint8Array(arrayBuffer),
   }).promise;
+
+  if (pdf.numPages === 0) {
+    throw new Error("The PDF contains no pages.");
+  }
 
   const pages: ExtractedPage[] = [];
 
@@ -130,11 +139,113 @@ export const IntakeDropzone: React.FC<IntakeDropzoneProps> = ({
   const formatFileSize = (bytes: number) =>
     `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 
+  const processFile = async (
+    file: File,
+    id: string,
+    selectedCategory: DocumentCategory
+  ) => {
+    setDocs((previous) =>
+      previous.map((doc) =>
+        doc.id === id
+          ? {
+              ...doc,
+              status: "PROCESSING",
+              warning: undefined,
+            }
+          : doc
+      )
+    );
+
+    const baseDocument: UploadedPDF = {
+      id,
+      category: selectedCategory,
+      filename: file.name,
+      size: formatFileSize(file.size),
+      file,
+      extractedPages: [],
+      extractionStatus: "PROCESSING",
+    };
+
+    try {
+      const extractedPages = await extractPDFText(file);
+
+      const hasText = extractedPages.some(
+        (page) => page.text.length > 0
+      );
+
+      const warning = hasText
+        ? undefined
+        : "No selectable text found. This may be a scanned PDF and requires OCR. Text-based review may be incomplete.";
+
+      const completedDocument: UploadedPDF = {
+        ...baseDocument,
+        extractedPages,
+        extractionStatus: "COMPLETED",
+      };
+
+      onFilesAdded?.([completedDocument]);
+
+      setDocs((previous) =>
+        previous.map((doc) =>
+          doc.id === id
+            ? {
+                ...doc,
+                status: "PARSED",
+                pageCount: extractedPages.length,
+                warning,
+              }
+            : doc
+        )
+      );
+
+      if (warning) {
+        setError(`${file.name}: ${warning}`);
+      }
+    } catch (err) {
+      console.error("PDF extraction failed:", err);
+
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Could not extract PDF text.";
+
+      const failedDocument: UploadedPDF = {
+        ...baseDocument,
+        extractionStatus: "FAILED",
+        extractionError: message,
+      };
+
+      onFilesAdded?.([failedDocument]);
+
+      setDocs((previous) =>
+        previous.map((doc) =>
+          doc.id === id
+            ? {
+                ...doc,
+                status: "FAILED",
+                warning: message,
+              }
+            : doc
+        )
+      );
+
+      setError(
+        `${file.name}: Unable to read this PDF. Please retry or use a valid PDF file.`
+      );
+    }
+  };
+
   const handleFiles = async (files: FileList | File[]) => {
     setError("");
 
     const accepted: File[] = [];
     const rejected: string[] = [];
+
+    const existingNames = new Set(
+      docs.map((doc) => doc.filename.toLowerCase())
+    );
+
+    const batchNames = new Set<string>();
 
     Array.from(files).forEach((file) => {
       const isPDF =
@@ -156,6 +267,17 @@ export const IntakeDropzone: React.FC<IntakeDropzoneProps> = ({
         return;
       }
 
+      const normalizedName = file.name.toLowerCase();
+
+      if (
+        existingNames.has(normalizedName) ||
+        batchNames.has(normalizedName)
+      ) {
+        rejected.push(`${file.name}: Duplicate file skipped.`);
+        return;
+      }
+
+      batchNames.add(normalizedName);
       accepted.push(file);
     });
 
@@ -168,83 +290,33 @@ export const IntakeDropzone: React.FC<IntakeDropzoneProps> = ({
         .toString(36)
         .slice(2)}-${file.name}`;
 
-      const newDocument: UploadedPDF = {
+      const newDocument: DocumentCard = {
         id,
-        category,
+        title: categoryLabels[category],
         filename: file.name,
         size: formatFileSize(file.size),
+        status: "PROCESSING",
         file,
-        extractedPages: [],
-        extractionStatus: "PROCESSING",
+        category,
       };
 
-      setDocs((previous) => [
-        ...previous,
-        {
-          id,
-          title: categoryLabels[category],
-          filename: file.name,
-          size: newDocument.size,
-          status: "PROCESSING",
-        },
-      ]);
+      setDocs((previous) => [...previous, newDocument]);
 
-      try {
-        const extractedPages = await extractPDFText(file);
-
-        const completedDocument: UploadedPDF = {
-          ...newDocument,
-          extractedPages,
-          extractionStatus: "COMPLETED",
-        };
-
-        onFilesAdded?.([completedDocument]);
-
-        setDocs((previous) =>
-          previous.map((doc) =>
-            doc.id === id
-              ? {
-                  ...doc,
-                  status: "PARSED",
-                  pageCount: extractedPages.length,
-                }
-              : doc
-          )
-        );
-
-        const hasText = extractedPages.some(
-          (page) => page.text.length > 0
-        );
-
-        if (!hasText) {
-          setError(
-            `${file.name}: No selectable text was found. This may be a scanned PDF and will need OCR.`
-          );
-        }
-      } catch (err) {
-        console.error("PDF extraction failed:", err);
-
-        const failedDocument: UploadedPDF = {
-          ...newDocument,
-          extractionStatus: "FAILED",
-          extractionError: "Could not extract PDF text.",
-        };
-
-        onFilesAdded?.([failedDocument]);
-
-        setDocs((previous) =>
-          previous.map((doc) =>
-            doc.id === id
-              ? { ...doc, status: "FAILED" }
-              : doc
-          )
-        );
-
-        setError(
-          `${file.name}: Unable to read this PDF. Please check that it is a valid PDF file.`
-        );
-      }
+      await processFile(file, id, category);
     }
+  };
+
+  const handleRetry = async (doc: DocumentCard) => {
+    if (!doc.file || !doc.category) {
+      setError(
+        "This document cannot be retried because its original file is unavailable. Upload it again."
+      );
+      return;
+    }
+
+    setError("");
+
+    await processFile(doc.file, doc.id, doc.category);
   };
 
   const handleInputChange = (
@@ -268,9 +340,13 @@ export const IntakeDropzone: React.FC<IntakeDropzoneProps> = ({
     }
   };
 
+  const hasProcessingDocuments = docs.some(
+    (doc) => doc.status === "PROCESSING"
+  );
+
   return (
     <div className="rounded-xl border border-slate-800/80 bg-[#0B1323]/90 p-4 shadow-xl text-slate-200">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-bold text-white">
             Document Intake & Parsing
@@ -282,10 +358,19 @@ export const IntakeDropzone: React.FC<IntakeDropzoneProps> = ({
 
         <button
           onClick={onAnalyze}
-          disabled={isAnalyzing}
+          disabled={isAnalyzing || hasProcessingDocuments}
+          title={
+            hasProcessingDocuments
+              ? "Wait for document processing to finish"
+              : undefined
+          }
           className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-indigo-600/30 hover:bg-indigo-500 disabled:opacity-50 transition"
         >
-          {isAnalyzing ? "Auditing Records..." : "Re-Audit All"}
+          {isAnalyzing
+            ? "Auditing Records..."
+            : hasProcessingDocuments
+            ? "Processing PDFs..."
+            : "Re-Audit All"}
         </button>
       </div>
 
@@ -307,7 +392,9 @@ export const IntakeDropzone: React.FC<IntakeDropzoneProps> = ({
         >
           <option value="EHR_NOTE">Doctor Visit Note</option>
           <option value="LAB_IMAGING">MRI / Lab Report</option>
-          <option value="POLICY_DENIAL">Insurance Policy / Denial</option>
+          <option value="POLICY_DENIAL">
+            Insurance Policy / Denial
+          </option>
         </select>
       </div>
 
@@ -315,43 +402,67 @@ export const IntakeDropzone: React.FC<IntakeDropzoneProps> = ({
         {docs.map((doc) => (
           <div
             key={doc.id}
-            className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/80 p-2.5 hover:border-cyan-500/40 transition"
+            className="rounded-lg border border-slate-800 bg-slate-900/80 p-2.5 hover:border-cyan-500/40 transition"
           >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-950/80 text-cyan-400 border border-indigo-700/50">
-                {doc.status === "PROCESSING" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : doc.status === "FAILED" ? (
-                  <FileWarning className="h-4 w-4 text-rose-400" />
-                ) : (
-                  <FileCheck className="h-4 w-4" />
-                )}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-950/80 text-cyan-400 border border-indigo-700/50">
+                  {doc.status === "PROCESSING" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : doc.status === "FAILED" ? (
+                    <FileWarning className="h-4 w-4 text-rose-400" />
+                  ) : (
+                    <FileCheck className="h-4 w-4" />
+                  )}
+                </div>
+
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-white">
+                    {doc.title}
+                  </p>
+
+                  <p className="truncate text-[11px] text-slate-400 font-mono">
+                    {doc.filename} &bull; {doc.size}
+                    {doc.pageCount !== undefined
+                      ? ` • ${doc.pageCount} pages`
+                      : ""}
+                  </p>
+                </div>
               </div>
 
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-white">
-                  {doc.title}
-                </p>
-                <p className="truncate text-[11px] text-slate-400 font-mono">
-                  {doc.filename} &bull; {doc.size}
-                  {doc.pageCount
-                    ? ` • ${doc.pageCount} pages`
-                    : ""}
-                </p>
+              <div className="flex shrink-0 items-center gap-2">
+                {doc.status === "FAILED" && doc.file && (
+                  <button
+                    onClick={() => void handleRetry(doc)}
+                    title="Retry PDF extraction"
+                    className="rounded-md border border-slate-700 p-1.5 text-amber-300 hover:bg-slate-800 transition"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  </button>
+                )}
+
+                <span
+                  className={`rounded border px-2 py-0.5 text-[10px] font-bold font-mono ${
+                    doc.status === "PARSED"
+                      ? "bg-emerald-950/80 text-emerald-300 border-emerald-500/40"
+                      : doc.status === "FAILED"
+                      ? "bg-rose-950/80 text-rose-300 border-rose-500/40"
+                      : "bg-cyan-950/80 text-cyan-300 border-cyan-500/40"
+                  }`}
+                >
+                  {doc.status}
+                </span>
               </div>
             </div>
 
-            <span
-              className={`shrink-0 rounded border px-2 py-0.5 text-[10px] font-bold font-mono ${
-                doc.status === "PARSED"
-                  ? "bg-emerald-950/80 text-emerald-300 border-emerald-500/40"
-                  : doc.status === "FAILED"
-                  ? "bg-rose-950/80 text-rose-300 border-rose-500/40"
-                  : "bg-cyan-950/80 text-cyan-300 border-cyan-500/40"
-              }`}
-            >
-              {doc.status}
-            </span>
+            {doc.warning && (
+              <div className="mt-2 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-950/20 p-2">
+                <FileWarning className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <p className="text-[10px] leading-relaxed text-amber-300">
+                  {doc.warning}
+                </p>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -399,11 +510,21 @@ export const IntakeDropzone: React.FC<IntakeDropzoneProps> = ({
       </div>
 
       {error && (
-        <div className="mt-3 flex gap-2 rounded-lg border border-rose-500/40 bg-rose-950/40 p-2.5 text-rose-300">
+        <div className="mt-3 flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-950/40 p-2.5 text-rose-300">
           <FileWarning className="h-4 w-4 shrink-0 text-rose-400" />
-          <p className="text-xs">{error}</p>
+          <p className="text-xs leading-relaxed">{error}</p>
         </div>
       )}
+
+      <div className="mt-3 flex items-start gap-2 border-t border-slate-800 pt-2">
+        <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
+        <p className="text-[10px] leading-relaxed text-slate-500">
+          PDF text extraction does not perform OCR. Scanned
+          documents may have missing text and require separate
+          OCR processing. Extracted content should be manually
+          reviewed.
+        </p>
+      </div>
     </div>
   );
 };
