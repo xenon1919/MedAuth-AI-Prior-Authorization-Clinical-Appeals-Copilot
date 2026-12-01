@@ -1,7 +1,9 @@
+
 export interface CitationAnchor {
   page: number;
-  boundingBox: [number, number, number, number]; // [x0, y0, x1, y1]
+  boundingBox: [number, number, number, number];
   quote: string;
+  documentId?: string;
 }
 
 export interface CriterionItem {
@@ -10,6 +12,7 @@ export interface CriterionItem {
   status: "SATISFIED" | "UNMET" | "GAP_DETECTED";
   quote: string | null;
   page: number | null;
+  documentId?: string;
   boundingBox?: [number, number, number, number];
   action_needed?: string;
   verified?: boolean;

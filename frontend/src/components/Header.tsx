@@ -1,21 +1,25 @@
+
 "use client";
 
 import React from "react";
 import {
-  ShieldCheck,
-  CheckCircle2,
-  Stethoscope,
-  Users,
+  Activity,
+  ClipboardList,
   BarChart3,
   BookOpen,
-  Sparkles,
-  Building2,
-  User,
-  Radio,
+  ShieldCheck,
+  Stethoscope,
+  WifiOff,
+  FlaskConical,
 } from "lucide-react";
+
 import { AuditCaseData } from "@/types/audit";
 
-export type ActiveTab = "workstation" | "queue" | "analytics" | "policies";
+export type ActiveTab =
+  | "workstation"
+  | "queue"
+  | "analytics"
+  | "policies";
 
 interface HeaderProps {
   data: AuditCaseData;
@@ -23,154 +27,158 @@ interface HeaderProps {
   onSelectTab: (tab: ActiveTab) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({
+const NAV_ITEMS: {
+  id: ActiveTab;
+  label: string;
+  icon: React.ElementType;
+}[] = [
+  {
+    id: "workstation",
+    label: "Audit Workstation",
+    icon: Activity,
+  },
+  {
+    id: "queue",
+    label: "Patient Queue",
+    icon: ClipboardList,
+  },
+  {
+    id: "analytics",
+    label: "Analytics",
+    icon: BarChart3,
+  },
+  {
+    id: "policies",
+    label: "Payer Guidelines",
+    icon: BookOpen,
+  },
+];
+
+export function Header({
   data,
   activeTab,
   onSelectTab,
-}) => {
-  return (
-    <header className="sticky top-0 z-40 border-b border-slate-800/80 glass-nav shadow-[0_4px_30px_rgba(0,0,0,0.5)]">
-      {/* Top micro-bar for enterprise context */}
-      <div className="hidden md:flex items-center justify-between px-6 py-1.5 border-b border-slate-800/60 bg-[#060A13]/90 text-[11px] text-slate-400 font-medium">
-        <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1.5 text-slate-300">
-            <Building2 className="h-3.5 w-3.5 text-indigo-400" />
-            <strong className="font-semibold text-white">St. Jude Orthopedic Center</strong>
-            <span className="text-slate-500">· Clinic Station #04</span>
-          </span>
-          <span className="text-slate-700">|</span>
-          <span className="flex items-center gap-1.5 text-slate-300">
-            <User className="h-3.5 w-3.5 text-cyan-400" />
-            Receptionist: <span className="text-cyan-300 font-semibold">Rishi R.</span>
-            <span className="rounded bg-indigo-950/80 border border-indigo-700/50 px-1.5 py-0.2 text-[10px] text-indigo-300 font-bold ml-1">
-              $15/hr Front-Desk Role
-            </span>
-          </span>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
-            <Radio className="h-3 w-3 text-emerald-400 animate-pulse" />
-            Zero-Hallucination Guard: Active
-          </span>
-          <span className="text-slate-400 font-mono text-[10px]">Payer Gateway: Connected</span>
-        </div>
-      </div>
+}: HeaderProps) {
+  const statusLabel =
+    data.overall_status === "READY_FOR_APPEAL"
+      ? "Ready for clinician review"
+      : data.overall_status === "ACTION_REQUIRED"
+      ? "Action required"
+      : "Under review";
 
-      <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-2.5">
-        {/* Brand & Project Info */}
-        <div className="flex items-center gap-3">
-          <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-cyan-500 text-white shadow-lg shadow-indigo-500/30">
-            <ShieldCheck className="h-6 w-6" />
-            <span className="absolute -top-1 -right-1 flex h-3 w-3">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-400 border-2 border-slate-900"></span>
-            </span>
+  const statusColor =
+    data.overall_status === "READY_FOR_APPEAL"
+      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+      : "border-amber-500/30 bg-amber-500/10 text-amber-300";
+
+  return (
+    <header className="sticky top-0 z-40 w-full border-b border-slate-800/90 bg-[#080E1B]/95 backdrop-blur-2xl shadow-lg shadow-black/10">
+      {/* TOP BRAND BAR */}
+      <div className="mx-auto flex max-w-[2000px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-400/20 bg-gradient-to-br from-cyan-500/20 to-indigo-500/20 text-cyan-300 shadow-lg shadow-cyan-950/20">
+            <Stethoscope className="h-5 w-5" />
           </div>
-          <div>
+
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-black tracking-tight text-white font-sans">
-                MedAuth<span className="text-cyan-400">.ai</span>
+              <h1 className="text-lg font-black tracking-tight text-white sm:text-xl">
+                MedAuth
+                <span className="text-cyan-400"> AI</span>
               </h1>
-              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-950/80 px-2.5 py-0.5 text-[10px] font-bold text-indigo-300 border border-indigo-700/60 shadow-xs">
-                <Sparkles className="h-2.5 w-2.5 text-cyan-400" />
-                Track C1 Challenge
+
+              <span className="hidden rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-indigo-300 sm:inline-flex">
+                Clinic Copilot
               </span>
             </div>
-            <p className="text-[11px] font-medium text-slate-400">
-              Prior Authorization & Denial Appeals Copilot
+
+            <p className="text-[10px] font-medium tracking-wide text-slate-500">
+              Evidence-assisted prior authorization review
             </p>
           </div>
         </div>
 
-        {/* Multi-Page Navigation Tabs */}
-        <nav className="flex items-center gap-1 rounded-xl bg-[#0F172A] p-1 border border-slate-800 shadow-inner">
-          <button
-            type="button"
-            onClick={() => onSelectTab("workstation")}
-            className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all duration-150 ${
-              activeTab === "workstation"
-                ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md shadow-indigo-500/30"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/50"
-            }`}
-          >
-            <Stethoscope className="h-3.5 w-3.5" />
-            Clinical Workstation
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSelectTab("queue")}
-            className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all duration-150 ${
-              activeTab === "queue"
-                ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md shadow-indigo-500/30"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/50"
-            }`}
-          >
-            <Users className="h-3.5 w-3.5" />
-            Patient Queue
-            <span className="ml-1 rounded-full bg-cyan-950 px-1.5 py-0.2 text-[10px] font-bold text-cyan-300 border border-cyan-800/50">
-              4
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div className="hidden items-center gap-2 rounded-lg border border-slate-700/70 bg-slate-900/70 px-3 py-2 md:flex">
+            <WifiOff className="h-3.5 w-3.5 text-amber-400" />
+            <span className="text-[10px] font-semibold text-slate-400">
+              No live payer connection
             </span>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => onSelectTab("analytics")}
-            className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all duration-150 ${
-              activeTab === "analytics"
-                ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md shadow-indigo-500/30"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/50"
-            }`}
-          >
-            <BarChart3 className="h-3.5 w-3.5" />
-            ROI & Evals
-            <span className="ml-1 rounded-full bg-emerald-950 px-1.5 py-0.2 text-[10px] font-bold text-emerald-300 border border-emerald-800/50">
-              10/10
+          <div className="flex items-center gap-2 rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-3 py-2">
+            <FlaskConical className="h-3.5 w-3.5 text-cyan-400" />
+            <span className="text-[10px] font-bold text-cyan-300">
+              Demonstration Mode
             </span>
-          </button>
+          </div>
+        </div>
+      </div>
 
-          <button
-            type="button"
-            onClick={() => onSelectTab("policies")}
-            className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all duration-150 ${
-              activeTab === "policies"
-                ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md shadow-indigo-500/30"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/50"
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            Payer Guidelines
-          </button>
+      {/* NAVIGATION */}
+      <div className="border-t border-slate-800/70">
+        <nav className="mx-auto flex max-w-[2000px] items-center gap-1 overflow-x-auto px-3 sm:px-6 lg:px-8">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectTab(item.id)}
+                className={`relative flex shrink-0 items-center gap-2 px-3 py-3.5 text-xs font-bold transition-all sm:px-4 ${
+                  isActive
+                    ? "text-cyan-300"
+                    : "text-slate-500 hover:text-slate-200"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {item.label}
+
+                {isActive && (
+                  <span className="absolute bottom-0 left-3 right-3 h-0.5 rounded-full bg-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.5)] sm:left-4 sm:right-4" />
+                )}
+              </button>
+            );
+          })}
         </nav>
+      </div>
 
-        {/* Active Case Summary & Mode Switch */}
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <div className="hidden xl:flex items-center gap-2.5 rounded-xl bg-slate-900/90 px-3 py-1.5 border border-slate-800 shadow-xs">
-            <span className="text-slate-400 font-medium">Patient:</span>
-            <span className="font-bold text-white">
+      {/* ACTIVE CASE STATUS */}
+      <div className="border-t border-slate-800/50 bg-slate-950/40">
+        <div className="mx-auto flex max-w-[2000px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-[9px] font-bold uppercase tracking-[0.15em] text-slate-500">
+              Active case
+            </span>
+
+            <span className="text-[11px] font-bold text-slate-200">
+              {data.case_id}
+            </span>
+
+            <span className="hidden text-slate-700 sm:inline">/</span>
+
+            <span className="text-[11px] text-slate-400">
               {data.patient_name}
             </span>
-            <span className="rounded-md bg-indigo-950/80 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300 border border-indigo-700/50">
-              {data.specialty || "Spine"}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-bold ${statusColor}`}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-current" />
+              {statusLabel}
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[9px] font-semibold text-slate-400">
+              <ShieldCheck className="h-3 w-3 text-cyan-400" />
+              Human review required
             </span>
           </div>
-
-          <div
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border transition ${
-              data.overall_status === "READY_FOR_APPEAL"
-                ? "bg-emerald-950/80 text-emerald-300 border-emerald-500/40"
-                : "bg-amber-950/80 text-amber-300 border-amber-500/40"
-            }`}
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            {data.overall_status === "READY_FOR_APPEAL" ? "Ready for Appeal" : "Action Required"}
-          </div>
-
-          <span className="rounded-xl border border-amber-700/50 bg-amber-950/40 px-3 py-1.5 text-xs font-semibold text-amber-200">
-            Demo mode — no live AI or payer connection
-          </span>
         </div>
       </div>
     </header>
   );
-};
+}
