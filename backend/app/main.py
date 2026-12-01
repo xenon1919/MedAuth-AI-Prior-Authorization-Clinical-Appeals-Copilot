@@ -6,10 +6,17 @@ from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
-from app.models.schemas import AuditResponse, CriterionAuditItem, AppealLetterSchema
+from app.models.schemas import (
+    AuditResponse,
+    CriterionAuditItem,
+    AppealLetterSchema,
+    LivePolicyRequest,
+    LivePolicyResponse,
+)
 from app.engines.ast_decomposer import PolicyASTDecomposer
 from app.engines.pdf_parser import PDFParserEngine
 from app.engines.appeal_generator import AppealGenerator
+from app.engines.olostep_policy_fetcher import OlostepPolicyFetcher
 from app.core.config import settings
 
 app = FastAPI(
@@ -87,8 +94,24 @@ def read_root():
             "primary": settings.GEMINI_FLASH_MODEL,
             "escalation": settings.GEMINI_PRO_MODEL
         },
+        "olostep_live_policies": bool(settings.OLOSTEP_API_KEY),
         "available_cases": list(CASE_METADATA.keys())
     }
+
+
+@app.post("/api/policies/fetch-live", response_model=LivePolicyResponse)
+async def fetch_live_policy(payload: LivePolicyRequest):
+    """
+    Retrieves live insurer medical necessity criteria or scrapes a payer policy URL
+    using Olostep (/v1/answers or /v1/scrapes) with deterministic offline fallback.
+    """
+    if not payload.query_or_url or not payload.query_or_url.strip():
+        raise HTTPException(status_code=400, detail="query_or_url must not be empty.")
+    return await OlostepPolicyFetcher.fetch_live_policy(
+        query_or_url=payload.query_or_url,
+        payer=payload.payer,
+        cpt_code=payload.cpt_code,
+    )
 
 @app.get("/api/cases")
 def list_available_cases():
@@ -256,16 +279,26 @@ async def analyze_documents(
     icd10_code: str = Form("M43.16"),
     insurer: str = Form("Aetna Commercial"),
     policy_id: str = Form("CPB #0016"),
+    policy_url_or_query: Optional[str] = Form(None),
     files: Optional[List[UploadFile]] = File(None)
 ):
     """
     Live multipart ingestion endpoint for arbitrary clinical uploads.
-    Extracts text and coordinates from uploaded PDFs, executes criteria audit,
-    and returns a structured AuditResponse.
+    Extracts text and coordinates from uploaded PDFs, optionally fetches live
+    payer policy rules via Olostep, executes criteria audit, and returns a structured AuditResponse.
     """
     pdf_bytes_list = []
     ehr_texts = []
     policy_texts = []
+
+    if policy_url_or_query and policy_url_or_query.strip():
+        live_policy = await OlostepPolicyFetcher.fetch_live_policy(
+            query_or_url=policy_url_or_query,
+            payer=insurer,
+            cpt_code=cpt_code,
+        )
+        policy_texts.append(OlostepPolicyFetcher.format_policy_for_audit(live_policy))
+        policy_id = live_policy.id or policy_id
 
     if files and len(files) > 0:
         for f in files:

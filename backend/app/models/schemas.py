@@ -1,4 +1,4 @@
-from typing import List, Optional, Tuple
+from typing import List, Optional
 from pydantic import BaseModel, Field
 
 class CriterionAuditItem(BaseModel):
@@ -29,3 +29,26 @@ class AuditResponse(BaseModel):
     overall_status: str
     criteria_checklist: List[CriterionAuditItem]
     appeal_letter: AppealLetterSchema
+
+class LivePolicyRequest(BaseModel):
+    query_or_url: str = Field(..., description="Natural language insurer policy query or direct policy URL")
+    payer: Optional[str] = Field(None, description="Optional insurer name hint")
+    cpt_code: Optional[str] = Field(None, description="Optional CPT/HCPCS code hint")
+
+class LivePolicyRule(BaseModel):
+    text: str
+    ast: str
+
+class LivePolicyResponse(BaseModel):
+    id: str
+    payer: str
+    title: str
+    cpt: str
+    category: str
+    effective: str
+    source_mode: str = Field(..., description="olostep_answers, olostep_scrape, or offline_fallback")
+    rules: List[LivePolicyRule]
+    denial_reasons: List[str]
+    appeal_guidance: str
+    sources: List[str] = Field(default_factory=list)
+    raw_excerpt: Optional[str] = None

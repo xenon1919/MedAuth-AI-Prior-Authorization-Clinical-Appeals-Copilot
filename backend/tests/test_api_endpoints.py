@@ -85,6 +85,24 @@ def test_post_analyze():
         assert len(res_data["criteria_checklist"]) == 3
         print("POST /api/audit/analyze passed with multipart upload!")
 
+def test_fetch_live_policy_fallback(monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "OLOSTEP_API_KEY", "")
+    response = client.post(
+        "/api/policies/fetch-live",
+        json={
+            "query_or_url": "Aetna CPB 0016 Lumbar Spinal Fusion CPT 22612",
+            "payer": "Aetna Commercial",
+            "cpt_code": "CPT 22612",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == "CPB-0016"
+    assert body["source_mode"] == "offline_fallback"
+    assert len(body["rules"]) >= 2
+    print("POST /api/policies/fetch-live passed (offline fallback verified)")
+
 if __name__ == "__main__":
     test_api_root()
     test_list_cases()
