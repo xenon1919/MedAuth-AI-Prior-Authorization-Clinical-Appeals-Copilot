@@ -17,14 +17,18 @@ export interface EvidenceSearchResult {
   criterion: string;
   reviewStatus: "POTENTIAL_MATCH_FOUND" | "NO_MATCH_FOUND";
   matches: EvidenceMatch[];
+  disclaimer: string;
 }
 
 const STOP_WORDS = new Set([
-  "the", "a", "an", "and", "or", "of", "to", "in", "on",
-  "for", "with", "within", "from", "by", "is", "are", "was",
-  "were", "be", "been", "being", "that", "this", "as", "at",
-  "it", "if", "their", "its", "demonstrate", "demonstrates",
-  "document", "documentation", "required", "requirement",
+  "the", "and", "for", "with", "that", "this", "from",
+  "were", "was", "are", "has", "have", "had", "been",
+  "into", "within", "after", "before", "during", "their",
+  "there", "which", "when", "where", "what", "will",
+  "would", "should", "could", "must", "shall", "may",
+  "can", "not", "but", "all", "any", "each", "per",
+  "patient", "clinical", "documentation", "evidence",
+  "requirement", "required", "criteria", "criterion",
 ]);
 
 const NEGATION_TERMS = [
@@ -38,6 +42,8 @@ const NEGATION_TERMS = [
   "does not",
   "did not",
   "unable to",
+  "never",
+  "absent",
 ];
 
 const LIMITATION_TERMS = [
@@ -50,22 +56,47 @@ const LIMITATION_TERMS = [
   "unable to assess",
   "limited",
   "could not",
+  "cannot determine",
+  "awaiting",
+  "not performed",
+];
+
+const UNCERTAINTY_TERMS = [
+  "possible",
+  "possibly",
+  "suspected",
+  "suspect",
+  "may represent",
+  "cannot exclude",
+  "questionable",
+  "indeterminate",
+  "unclear",
+  "appears to",
+  "suggestive of",
 ];
 
 function normalizeText(text: string): string {
   return text
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
     .replace(/\s+/g, " ")
     .trim();
 }
 
 function getKeywords(text: string): string[] {
-  return normalizeText(text)
-    .split(" ")
-    .filter(
-      (word) => word.length > 2 && !STOP_WORDS.has(word)
-    );
+  const normalized = normalizeText(text);
+
+  const words = normalized.match(/[a-z0-9]+(?:\.[a-z0-9]+)?/g) || [];
+
+  return [...new Set(
+    words.filter(
+      (word) =>
+        word.length > 2 &&
+        !STOP_WORDS.has(word) &&
+        !/^\d+$/.test(word)
+    )
+  )];
 }
 
 function findTerms(text: string, terms: string[]): string[] {
@@ -77,79 +108,72 @@ function findTerms(text: string, terms: string[]): string[] {
 }
 
 function createExcerpt(
-  pageText: string,
-  keywords: string[]
+  originalText: string,
+  matchedKeywords: string[]
 ): string {
-  const text = pageText.replace(/\s+/g, " ").trim();
+  if (!originalText.trim()) return "";
 
-  if (!text) return "";
+  const lowerText = originalText.toLowerCase();
 
-  const normalized = normalizeText(text);
+  let firstMatch = -1;
 
-  const positions = keywords
-    .map((keyword) => normalized.indexOf(keyword))
-    .filter((position) => position >= 0);
+  for (const keyword of matchedKeywords) {
+    const index = lowerText.indexOf(keyword.toLowerCase());
 
-  if (positions.length === 0) {
-    return text.slice(0, 450);
+    if (index !== -1 && (firstMatch === -1 || index < firstMatch)) {
+      firstMatch = index;
+    }
   }
 
-  const position = Math.min(...positions);
-  const start = Math.max(0, position - 100);
-  const end = Math.min(text.length, position + 350);
+  if (firstMatch === -1) {
+    return originalText.trim().slice(0, 350);
+  }
 
-  return text.slice(start, end);
+  const start = Math.max(0, firstMatch - 140);
+  const end = Math.min(originalText.length, firstMatch + 240);
+
+  return [
+    start > 0 ? "…" : "",
+    originalText.slice(start, end).trim(),
+    end < originalText.length ? "…" : "",
+  ].join("");
 }
 
-function analyzeContext(
-  pageText: string,
-  matchedKeywords: string[]
-): {
-  qualitySignals: string[];
-  reviewFlags: string[];
+function analyzeContext(pageText: string): {
+  flags: string[];
+  signals: string[];
 } {
-  const qualitySignals: string[] = [];
-  const reviewFlags: string[] = [];
-
   const negations = findTerms(pageText, NEGATION_TERMS);
   const limitations = findTerms(pageText, LIMITATION_TERMS);
+  const uncertainty = findTerms(pageText, UNCERTAINTY_TERMS);
+
+  const flags: string[] = [];
 
   if (negations.length > 0) {
-    reviewFlags.push(
-      "Negation or negative wording detected — review context"
+    flags.push(
+      `Possible negation or contradictory wording: ${negations.join(", ")}`
     );
   }
 
   if (limitations.length > 0) {
-    reviewFlags.push(
-      "Possible documentation limitation detected"
+    flags.push(
+      `Possible documentation limitation: ${limitations.join(", ")}`
     );
   }
 
-  if (matchedKeywords.length <= 1) {
-    qualitySignals.push(
-      "Limited keyword overlap — relevance needs manual review"
-    );
-  } else {
-    qualitySignals.push(
-      "Multiple criterion-related terms detected"
+  if (uncertainty.length > 0) {
+    flags.push(
+      `Uncertain clinical wording requires review: ${uncertainty.join(", ")}`
     );
   }
 
-  if (pageText.trim().length < 80) {
-    qualitySignals.push(
-      "Short extracted passage — context may be limited"
-    );
-  }
+  const signals = [
+    "Keyword overlap detected.",
+    "This is a retrieval candidate, not a clinical finding.",
+    "A qualified reviewer must inspect the original document and surrounding context.",
+  ];
 
-  qualitySignals.push(
-    "Keyword matching does not establish whether a requirement is fulfilled"
-  );
-
-  return {
-    qualitySignals,
-    reviewFlags,
-  };
+  return { flags, signals };
 }
 
 export function searchEvidence(
@@ -157,9 +181,7 @@ export function searchEvidence(
   criterion: string,
   documents: UploadedPDF[]
 ): EvidenceSearchResult {
-  const keywords = [...new Set(getKeywords(criterion))];
-
-  const matches: EvidenceMatch[] = [];
+  const keywords = getKeywords(criterion);
 
   if (keywords.length === 0) {
     return {
@@ -167,16 +189,20 @@ export function searchEvidence(
       criterion,
       reviewStatus: "NO_MATCH_FOUND",
       matches: [],
+      disclaimer:
+        "No searchable terms could be extracted from this criterion. No conclusion about clinical evidence can be made.",
     };
   }
 
+  const matches: EvidenceMatch[] = [];
+
   for (const document of documents) {
-    if (document.extractionStatus !== "COMPLETED") {
-      continue;
-    }
+    // Only successfully text-extracted documents are searchable.
+    if (document.extractionStatus !== "COMPLETED") continue;
 
     for (const page of document.extractedPages) {
-      const normalizedPage = normalizeText(page.text);
+      const originalText = page.text || "";
+      const normalizedPage = normalizeText(originalText);
 
       if (!normalizedPage) continue;
 
@@ -184,44 +210,42 @@ export function searchEvidence(
         normalizedPage.includes(keyword)
       );
 
+      if (matchedKeywords.length === 0) continue;
+
       const relevanceScore =
         matchedKeywords.length / keywords.length;
 
-      // Retrieval heuristic only, not a medical or coverage decision.
+      // This threshold only controls retrieval, not evidence validity.
       if (relevanceScore < 0.25) continue;
 
-      const context = analyzeContext(
-        page.text,
-        matchedKeywords
-      );
+      const context = analyzeContext(originalText);
 
       matches.push({
         documentId: document.id,
         filename: document.filename,
         category: document.category,
         page: page.pageNumber,
-        quote: createExcerpt(
-          page.text,
-          matchedKeywords
-        ),
-        relevanceScore,
-        qualitySignals: context.qualitySignals,
-        reviewFlags: context.reviewFlags,
+        quote: createExcerpt(originalText, matchedKeywords),
+        relevanceScore: Math.round(relevanceScore * 100) / 100,
+        qualitySignals: context.signals,
+        reviewFlags: context.flags,
       });
     }
   }
 
-  matches.sort(
-    (a, b) => b.relevanceScore - a.relevanceScore
-  );
+  matches.sort((a, b) => b.relevanceScore - a.relevanceScore);
+
+  const topMatches = matches.slice(0, 5);
 
   return {
     criterionId,
     criterion,
     reviewStatus:
-      matches.length > 0
+      topMatches.length > 0
         ? "POTENTIAL_MATCH_FOUND"
         : "NO_MATCH_FOUND",
-    matches: matches.slice(0, 5),
+    matches: topMatches,
+    disclaimer:
+      "Keyword retrieval only. A match does not establish that the payer requirement is satisfied. No match does not establish that the clinical evidence is absent. Review the original source document, page, context, date, and applicable policy before making a determination.",
   };
 }

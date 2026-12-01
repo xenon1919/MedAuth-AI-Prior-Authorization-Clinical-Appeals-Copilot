@@ -1,278 +1,416 @@
+
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   CheckCircle2,
+  AlertCircle,
   AlertTriangle,
-  ExternalLink,
-  CheckSquare,
-  Square,
-  ClipboardCheck,
-  Eye,
-  Filter,
   ChevronDown,
-  ChevronUp,
-  Sparkles,
+  ChevronRight,
+  FileText,
+  Search,
   ShieldCheck,
+  CircleHelp,
+  Eye,
 } from "lucide-react";
-import { CriterionItem } from "@/types/audit";
+import type { CriterionItem } from "../types/audit";
+import type { EvidenceSearchResult } from "../lib/evidenceEngine";
 
 interface CriteriaChecklistProps {
   criteria: CriterionItem[];
-  onSelectQuote: (quote: string, page: number) => void;
+  onSelectQuote: (
+    quote: string,
+    page: number,
+    documentId?: string
+  ) => void;
   onToggleVerify: (id: string) => void;
+  evidenceResults?: EvidenceSearchResult[];
 }
 
-export const CriteriaChecklist: React.FC<CriteriaChecklistProps> = ({
+type FilterType = "ALL" | "SATISFIED" | "GAP";
+
+export function CriteriaChecklist({
   criteria,
   onSelectQuote,
   onToggleVerify,
-}) => {
-  const [filter, setFilter] = useState<"ALL" | "SATISFIED" | "GAP">("ALL");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  evidenceResults = [],
+}: CriteriaChecklistProps) {
+  const [filter, setFilter] = useState<FilterType>("ALL");
+  const [expandedIds, setExpandedIds] = useState<string[]>([]);
 
-  const reviewedCount = criteria.filter((item) => item.verified).length;
-  const totalCount = criteria.length;
-  const reviewPercentage =
-    totalCount > 0 ? Math.round((reviewedCount / totalCount) * 100) : 0;
+  const evidenceByCriterion = useMemo(() => {
+    return new Map(
+      evidenceResults.map((result) => [result.criterionId, result])
+    );
+  }, [evidenceResults]);
 
-  const satisfiedCount = criteria.filter((c) => c.status === "SATISFIED").length;
-  const gapCount = criteria.filter((c) => c.status === "GAP_DETECTED").length;
+  const satisfiedCount = criteria.filter(
+    (item) => item.status === "SATISFIED"
+  ).length;
+
+  const gapCount = criteria.filter(
+    (item) => item.status !== "SATISFIED"
+  ).length;
+
+  const reviewedCount = criteria.filter(
+    (item) => item.verified
+  ).length;
 
   const filteredCriteria = criteria.filter((item) => {
-    if (filter === "SATISFIED") return item.status === "SATISFIED";
-    if (filter === "GAP") return item.status === "GAP_DETECTED";
+    if (filter === "SATISFIED") {
+      return item.status === "SATISFIED";
+    }
+
+    if (filter === "GAP") {
+      return item.status !== "SATISFIED";
+    }
+
     return true;
   });
 
-  const getStatusBadge = (status: CriterionItem["status"]) => {
-    switch (status) {
-      case "SATISFIED":
-        return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950/80 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300 border border-emerald-500/40 shadow-xs">
-            <CheckCircle2 className="h-3 w-3 text-emerald-400" />
-            Requirement Satisfied
-          </span>
-        );
-      case "GAP_DETECTED":
-        return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-950/80 px-2.5 py-0.5 text-[10px] font-bold text-amber-300 border border-amber-500/40 shadow-xs">
-            <AlertTriangle className="h-3 w-3 text-amber-400" />
-            Documentation Gap Flagged
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2.5 py-0.5 text-[10px] font-bold text-slate-300 border border-slate-700">
-            Pending Review
-          </span>
-        );
+  const toggleExpanded = (id: string) => {
+    setExpandedIds((current) =>
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id]
+    );
+  };
+
+  const getStatusIcon = (status: CriterionItem["status"]) => {
+    if (status === "SATISFIED") {
+      return <CheckCircle2 className="h-4 w-4 text-emerald-400" />;
     }
+
+    if (status === "UNMET") {
+      return <AlertCircle className="h-4 w-4 text-rose-400" />;
+    }
+
+    return <AlertTriangle className="h-4 w-4 text-amber-400" />;
+  };
+
+  const getStatusLabel = (status: CriterionItem["status"]) => {
+    if (status === "SATISFIED") return "Satisfied (sample)";
+    if (status === "UNMET") return "Requirement unmet";
+    return "Evidence gap";
+  };
+
+  const getStatusStyle = (status: CriterionItem["status"]) => {
+    if (status === "SATISFIED") {
+      return "border-emerald-500/20 bg-emerald-500/10 text-emerald-300";
+    }
+
+    if (status === "UNMET") {
+      return "border-rose-500/20 bg-rose-500/10 text-rose-300";
+    }
+
+    return "border-amber-500/20 bg-amber-500/10 text-amber-300";
   };
 
   return (
-    <div className="flex h-full flex-col rounded-xl border border-slate-800/80 bg-[#0B1323]/90 p-4 shadow-xl overflow-hidden text-slate-200">
-      {/* Header & Filter Tabs */}
-      <div className="mb-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-white tracking-tight flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 text-cyan-400" />
-              Policy Criteria Logic Tree
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-cyan-400" />
+            <h2 className="text-lg font-semibold text-white">
+              Policy Criteria Audit
             </h2>
-            <p className="mt-0.5 text-[11px] text-slate-400">
-              Deterministic Boolean AST matching patient records to insurer CPB.
-            </p>
           </div>
 
-          <span className="text-[11px] font-bold text-cyan-300 bg-cyan-950/80 px-2.5 py-0.5 rounded-md border border-cyan-700/50 font-mono">
-            {satisfiedCount}/{totalCount} Met
-          </span>
+          <p className="mt-1 text-xs text-slate-400">
+            Review each requirement against the available clinical evidence.
+          </p>
         </div>
 
-        {/* Filter Pills */}
-        <div className="mt-3 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setFilter("ALL")}
-            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-              filter === "ALL"
-                ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                : "bg-slate-850 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800"
-            }`}
-          >
-            All ({totalCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter("SATISFIED")}
-            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-              filter === "SATISFIED"
-                ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
-                : "bg-emerald-950/30 text-emerald-400 hover:bg-emerald-950/60 border border-emerald-800/40"
-            }`}
-          >
-            Satisfied ({satisfiedCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter("GAP")}
-            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-              filter === "GAP"
-                ? "bg-amber-600 text-white shadow-md shadow-amber-600/30"
-                : "bg-amber-950/30 text-amber-400 hover:bg-amber-950/60 border border-amber-800/40"
-            }`}
-          >
-            Gaps ({gapCount})
-          </button>
+        <span className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] text-slate-400">
+          {criteria.length} criteria
+        </span>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+          <p className="text-[10px] text-slate-500">Sample satisfied</p>
+          <p className="mt-1 text-xl font-semibold text-emerald-400">
+            {satisfiedCount}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+          <p className="text-[10px] text-slate-500">Needs attention</p>
+          <p className="mt-1 text-xl font-semibold text-amber-400">
+            {gapCount}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+          <p className="text-[10px] text-slate-500">Reviewed</p>
+          <p className="mt-1 text-xl font-semibold text-cyan-400">
+            {reviewedCount}/{criteria.length}
+          </p>
         </div>
       </div>
 
-      {/* Human Review Progress Indicator */}
-      <div className="mb-3 rounded-xl border border-indigo-900/50 bg-gradient-to-r from-indigo-950/60 via-slate-900/60 to-cyan-950/50 p-3 shadow-md">
-        <div className="flex items-center justify-between mb-1.5">
-          <div className="flex items-center gap-1.5">
-            <ClipboardCheck className="h-3.5 w-3.5 text-cyan-400" />
-            <span className="text-xs font-bold text-slate-200">
-              Receptionist Audit Verification
-            </span>
-          </div>
-          <span className="text-xs font-bold text-cyan-300 font-mono">
-            {reviewedCount} of {totalCount} reviewed ({reviewPercentage}%)
-          </span>
-        </div>
-
-        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 transition-all duration-300 shadow-sm"
-            style={{ width: `${reviewPercentage}%` }}
-          />
-        </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-800">
+        <div
+          className="h-full rounded-full bg-cyan-500 transition-all"
+          style={{
+            width: `${
+              criteria.length
+                ? (reviewedCount / criteria.length) * 100
+                : 0
+            }%`,
+          }}
+        />
       </div>
 
-      {/* Criteria Cards List */}
-      <div className="flex-1 space-y-2.5 overflow-y-auto pr-1">
-        {filteredCriteria.map((item, index) => {
-          const isSatisfied = item.status === "SATISFIED";
-          const isExpanded = expandedId === item.id;
+      <div className="flex flex-wrap items-center gap-2">
+        {(["ALL", "SATISFIED", "GAP"] as FilterType[]).map((item) => (
+          <button
+            key={item}
+            onClick={() => setFilter(item)}
+            className={`rounded-lg border px-3 py-1.5 text-[10px] font-semibold transition ${
+              filter === item
+                ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-300"
+                : "border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-600"
+            }`}
+          >
+            {item === "ALL"
+              ? `All (${criteria.length})`
+              : item === "SATISFIED"
+                ? `Satisfied (${satisfiedCount})`
+                : `Needs attention (${gapCount})`}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-3">
+        {filteredCriteria.map((criterion) => {
+          const expanded = expandedIds.includes(criterion.id);
+          const evidence = evidenceByCriterion.get(criterion.id);
+          const matches = evidence?.matches ?? [];
 
           return (
             <div
-              key={item.id}
-              className={`rounded-xl border transition-all duration-150 overflow-hidden shadow-md ${
-                isSatisfied
-                  ? "border-l-4 border-l-emerald-400 border-slate-800/90 bg-[#0E1729]/95"
-                  : "border-l-4 border-l-amber-400 border-slate-800/90 bg-[#0E1729]/95"
-              } ${item.verified ? "ring-1 ring-cyan-500/40" : ""}`}
+              key={criterion.id}
+              className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50"
             >
-              <div className="p-3">
-                {/* Header Row */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => onToggleVerify(item.id)}
-                      className="mt-0.5 shrink-0 text-slate-500 hover:text-cyan-400 transition"
-                      title={
-                        item.verified
-                          ? "Undo manual review"
-                          : "Mark as reviewed by clerk"
-                      }
-                    >
-                      {item.verified ? (
-                        <CheckSquare className="h-4 w-4 text-cyan-400" />
-                      ) : (
-                        <Square className="h-4 w-4 text-slate-600 hover:text-slate-400" />
-                      )}
-                    </button>
-
-                    <div>
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">
-                          Clause {index + 1}
-                        </span>
-                        {getStatusBadge(item.status)}
-                      </div>
-                      <p className="text-xs font-bold text-white leading-snug">
-                        {item.rule}
-                      </p>
-                    </div>
+              <div className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5">
+                    {getStatusIcon(criterion.status)}
                   </div>
-                </div>
 
-                {/* Evidence Citation Snippet */}
-                {item.quote && item.page != null && (
-                  <div className="mt-2.5 rounded-lg bg-slate-950/70 p-2.5 border border-slate-800/90">
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-300 bg-cyan-950/80 px-1.5 py-0.5 rounded border border-cyan-800/50 font-mono">
-                        <Sparkles className="h-2.5 w-2.5 text-cyan-400" />
-                        Exact Match: Page {item.page}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        {criterion.id}
                       </span>
 
-                      <button
-                        type="button"
-                        onClick={() => onSelectQuote(item.quote!, item.page!)}
-                        className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-400 hover:text-cyan-300 hover:underline"
+                      <span
+                        className={`rounded-md border px-2 py-0.5 text-[9px] font-medium ${getStatusStyle(
+                          criterion.status
+                        )}`}
                       >
-                        Highlight in PDF
-                        <ExternalLink className="h-2.5 w-2.5" />
-                      </button>
+                        {getStatusLabel(criterion.status)}
+                      </span>
                     </div>
 
-                    <p className="text-[11px] leading-relaxed italic text-slate-300 border-l-2 border-cyan-500 pl-2">
-                      &ldquo;{item.quote}&rdquo;
+                    <p className="mt-2 text-sm font-medium leading-relaxed text-slate-200">
+                      {criterion.rule}
                     </p>
-                  </div>
-                )}
 
-                {/* Gap Alert / Action Needed */}
-                {item.status === "GAP_DETECTED" && item.action_needed && (
-                  <div className="mt-2.5 rounded-lg bg-gradient-to-r from-amber-950/60 to-orange-950/50 p-2.5 text-[11px] text-amber-200 border border-amber-600/40">
-                    <div className="flex items-center gap-1.5 font-bold mb-0.5 text-amber-300">
-                      <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-                      Missing Clinical Evidence:
-                    </div>
-                    <p className="text-amber-100/90 pl-5 leading-relaxed">
-                      {item.action_needed}
-                    </p>
-                  </div>
-                )}
+                    {criterion.quote && (
+                      <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+                        <div className="mb-1 flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-wider text-slate-500">
+                          <FileText className="h-3 w-3" />
+                          Sample case citation · Page {criterion.page ?? "—"}
+                        </div>
 
-                {/* Expandable Reasoning / CPB Logic */}
-                <div className="mt-2 pt-2 border-t border-slate-800/60 flex items-center justify-between text-[10px] text-slate-400">
+                        <p className="text-xs italic leading-relaxed text-slate-300">
+                          "{criterion.quote}"
+                        </p>
+
+                        {criterion.page && (
+                          <button
+                            onClick={() =>
+                              onSelectQuote(
+                                criterion.quote!,
+                                criterion.page!,
+                                criterion.documentId
+                              )
+                            }
+                            className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-medium text-cyan-300 hover:text-cyan-200"
+                          >
+                            <Eye className="h-3 w-3" />
+                            View citation
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {!criterion.quote && (
+                      <p className="mt-2 text-[10px] text-slate-500">
+                        No source quotation is attached to this sample criterion.
+                      </p>
+                    )}
+                  </div>
+
                   <button
-                    type="button"
-                    onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                    className="inline-flex items-center gap-1 font-semibold text-slate-400 hover:text-white"
+                    onClick={() => toggleExpanded(criterion.id)}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-white"
+                    aria-label={
+                      expanded ? "Collapse criterion" : "Expand criterion"
+                    }
                   >
-                    {isExpanded ? (
-                      <>
-                        <ChevronUp className="h-3 w-3" /> Hide AST Policy Rule
-                      </>
+                    {expanded ? (
+                      <ChevronDown className="h-4 w-4" />
                     ) : (
-                      <>
-                        <ChevronDown className="h-3 w-3" /> View AST Policy Rule
-                      </>
+                      <ChevronRight className="h-4 w-4" />
                     )}
                   </button>
-
-                  <span className="text-[10px] text-slate-500 font-mono">
-                    Provenance: Deterministic 0.0% Hallucination
-                  </span>
                 </div>
 
-                {isExpanded && (
-                  <div className="mt-2 rounded-md bg-slate-950 p-2 text-[10px] font-mono text-emerald-400 border border-slate-800">
-                    <code>
-                      Rule AST: {item.id} &rarr; eval_boolean_prerequisite(status=&quot;{item.status}&quot;)
-                    </code>
-                  </div>
-                )}
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-3">
+                  <button
+                    onClick={() => onToggleVerify(criterion.id)}
+                    className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-[10px] font-medium transition ${
+                      criterion.verified
+                        ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
+                        : "border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-500"
+                    }`}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    {criterion.verified
+                      ? "Clinician reviewed"
+                      : "Mark clinician reviewed"}
+                  </button>
+
+                  <button
+                    onClick={() => toggleExpanded(criterion.id)}
+                    className="text-[10px] font-medium text-slate-400 hover:text-white"
+                  >
+                    {expanded ? "Hide details" : "View details"}
+                  </button>
+                </div>
               </div>
+
+              {expanded && (
+                <div className="space-y-3 border-t border-slate-800 bg-slate-950/40 p-4">
+                  {criterion.action_needed && (
+                    <div>
+                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                        Recommended follow-up
+                      </p>
+                      <p className="text-xs leading-relaxed text-slate-300">
+                        {criterion.action_needed}
+                      </p>
+                    </div>
+                  )}
+
+                  <div>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        Uploaded document search
+                      </p>
+
+                      <span className="text-[9px] text-slate-500">
+                        {matches.length} potential match
+                        {matches.length === 1 ? "" : "es"}
+                      </span>
+                    </div>
+
+                    {!evidence && (
+                      <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                        <p className="text-xs text-slate-400">
+                          No local evidence search has been run for this criterion yet.
+                        </p>
+                      </div>
+                    )}
+
+                    {evidence && matches.length === 0 && (
+                      <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
+                        <div className="flex items-center gap-2">
+                          <CircleHelp className="h-4 w-4 text-amber-400" />
+                          <p className="text-xs font-medium text-amber-300">
+                            No keyword matches found
+                          </p>
+                        </div>
+                        <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
+                          This search did not find matching text. It does not
+                          establish that the clinical evidence is absent.
+                        </p>
+                      </div>
+                    )}
+
+                    {matches.map((match, index) => (
+                      <div
+                        key={`${match.documentId}-${match.page}-${index}`}
+                        className="mb-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="min-w-0 break-all text-xs font-medium text-slate-200">
+                            {match.filename}
+                          </p>
+                          <span className="shrink-0 text-[9px] text-slate-500">
+                            Page {match.page}
+                          </span>
+                        </div>
+
+                        <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                          "{match.quote}"
+                        </p>
+
+                        {match.reviewFlags.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {match.reviewFlags.map((flag) => (
+                              <span
+                                key={flag}
+                                className="rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1 text-[9px] text-amber-300"
+                              >
+                                {flag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <button
+                          onClick={() =>
+                            onSelectQuote(
+                              match.quote,
+                              match.page,
+                              match.documentId
+                            )
+                          }
+                          className="mt-3 inline-flex items-center gap-1.5 text-[10px] font-semibold text-cyan-300 hover:text-cyan-200"
+                        >
+                          <Search className="h-3 w-3" />
+                          Open exact document and page
+                        </button>
+                      </div>
+                    ))}
+
+                    {evidence && (
+                      <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
+                        {evidence.disclaimer}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           );
         })}
       </div>
+
+      <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3">
+        <p className="text-[10px] leading-relaxed text-slate-500">
+          Sample criterion statuses are not independently verified policy
+          determinations. Keyword matches are candidate evidence only.
+          Clinician review is a separate action and does not automatically
+          establish that a requirement is satisfied.
+        </p>
+      </div>
     </div>
   );
-};
+}

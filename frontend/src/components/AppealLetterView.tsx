@@ -1,50 +1,76 @@
+
 "use client";
 
-import React, { useState } from "react";
-import {
-  Copy,
-  Check,
-  Download,
-  FileText,
-  Pencil,
-  Eye,
-  Sparkles,
-  Printer,
-  ShieldCheck,
-  Building,
-  Stamp,
-  Table,
-} from "lucide-react";
+import React, { useEffect, useState } from "react";
 import { AppealLetter } from "@/types/audit";
+import { EvidenceSearchResult } from "@/lib/evidenceEngine";
+import {
+  FileText,
+  Copy,
+  Download,
+  Printer,
+  Pencil,
+  Check,
+  X,
+  RefreshCw,
+  ShieldAlert,
+  BookOpen,
+  ExternalLink,
+} from "lucide-react";
 
 interface AppealLetterViewProps {
   appeal: AppealLetter;
   onGenerateDraft?: () => string;
+  evidenceResults?: EvidenceSearchResult[];
+  onSelectQuote?: (quote: string, page: number, documentId?: string) => void;
 }
 
-export const AppealLetterView: React.FC<AppealLetterViewProps> = ({
+export function AppealLetterView({
   appeal,
   onGenerateDraft,
-}) => {
-  const [activeSubTab, setActiveSubTab] = useState<"LETTER" | "CITATIONS">("LETTER");
-  const [copied, setCopied] = useState(false);
+  evidenceResults = [],
+  onSelectQuote,
+}: AppealLetterViewProps) {
+  const [activeTab, setActiveTab] = useState<"letter" | "citations">("letter");
+  const [body, setBody] = useState(appeal.body_markdown || "");
   const [editing, setEditing] = useState(false);
-  const [body, setBody] = useState(appeal.body_markdown);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setBody(appeal.body_markdown || "");
+    setEditing(false);
+  }, [appeal]);
+
+  const allMatches = evidenceResults.flatMap((result) =>
+    result.matches.map((match) => ({
+      ...match,
+      criterion: result.criterion,
+      reviewStatus: result.reviewStatus,
+    }))
+  );
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(body);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      alert("Unable to copy. Please copy the text manually.");
+      alert("Unable to copy. Please select and copy the text manually.");
     }
   };
 
   const handleDownload = () => {
-    const letter = `DATE: ${appeal.date}\nTO: ${appeal.recipient}\nSUBJECT: ${appeal.subject}\n\n${body}\n\nAttending Physician Attestation:\nDr. Robert Vance, MD | Orthopedic Spine Surgery\nNPI: 1982736412 | License: TX-M89124`;
+    const content = [
+      `Date: ${appeal.date || "Not provided"}`,
+      `To: ${appeal.recipient || "Not provided"}`,
+      `Subject: ${appeal.subject || "Not provided"}`,
+      "",
+      body,
+      "",
+      "DRAFT ONLY — REQUIRES CLINICIAN REVIEW",
+    ].join("\n");
 
-    const blob = new Blob([letter], {
+    const blob = new Blob([content], {
       type: "text/plain;charset=utf-8",
     });
 
@@ -52,238 +78,367 @@ export const AppealLetterView: React.FC<AppealLetterViewProps> = ({
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = `MedAuth_Appeal_${appeal.date.replace(/-/g, "")}.txt`;
+    link.download = "medauth-appeal-draft.txt";
+    document.body.appendChild(link);
     link.click();
+    link.remove();
 
     URL.revokeObjectURL(url);
   };
 
   const handlePrint = () => {
-    window.print();
+    const printWindow = window.open("", "_blank");
+
+    if (!printWindow) {
+      alert("Please allow pop-ups to print the appeal draft.");
+      return;
+    }
+
+    const escapeHTML = (value: string) =>
+      value.replace(/[&<>"']/g, (character) => {
+        const entities: Record<string, string> = {
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#039;",
+        };
+
+        return entities[character];
+      });
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>MedAuth Appeal Draft</title>
+          <style>
+            body {
+              font-family: Arial, sans-serif;
+              color: #111827;
+              padding: 40px;
+              line-height: 1.65;
+              max-width: 850px;
+              margin: auto;
+            }
+            h1 { font-size: 22px; }
+            .meta { margin-bottom: 24px; }
+            .warning {
+              border: 1px solid #d97706;
+              background: #fffbeb;
+              padding: 12px;
+              margin-top: 24px;
+              font-weight: bold;
+            }
+            pre {
+              white-space: pre-wrap;
+              overflow-wrap: anywhere;
+              font-family: Arial, sans-serif;
+            }
+            @media print {
+              body { padding: 0; }
+            }
+          </style>
+        </head>
+        <body>
+          <h1>Prior Authorization Appeal — Draft</h1>
+          <div class="meta">
+            <p><strong>Date:</strong> ${escapeHTML(appeal.date || "Not provided")}</p>
+            <p><strong>To:</strong> ${escapeHTML(appeal.recipient || "Not provided")}</p>
+            <p><strong>Subject:</strong> ${escapeHTML(appeal.subject || "Not provided")}</p>
+          </div>
+          <hr />
+          <pre>${escapeHTML(body)}</pre>
+          <div class="warning">
+            DRAFT ONLY — REQUIRES CLINICIAN REVIEW BEFORE SUBMISSION.
+          </div>
+          <script>
+            window.onload = () => {
+              window.print();
+            };
+          </script>
+        </body>
+      </html>
+    `);
+
+    printWindow.document.close();
   };
 
-  const handleGenerate = () => {
+  const handleRegenerate = () => {
     if (!onGenerateDraft) return;
-    const generated = onGenerateDraft();
-    if (generated.trim()) {
-      setBody(generated);
-      setEditing(true);
-    }
+
+    const newDraft = onGenerateDraft();
+    setBody(newDraft);
+    setEditing(false);
   };
 
   return (
-    <div className="flex h-full flex-col rounded-xl border border-slate-800/80 bg-[#0B1323]/90 p-4 shadow-xl overflow-hidden text-slate-200">
-      {/* Header Toolbar */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <div>
-          <div className="flex items-center gap-1.5">
-            <h2 className="text-sm font-bold text-white tracking-tight">
-              CMS Medical Necessity Packet
-            </h2>
-            <span className="rounded-full bg-emerald-950/80 px-2 py-0.5 text-[10px] font-bold text-emerald-300 border border-emerald-500/40">
-              CMS-10702 Format
+    <div className="flex h-full flex-col text-slate-200">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-950/70 p-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab("letter")}
+            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${
+              activeTab === "letter"
+                ? "bg-indigo-600 text-white shadow"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Letter
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("citations")}
+            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${
+              activeTab === "citations"
+                ? "bg-indigo-600 text-white shadow"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Citations
+            <span className="rounded-full bg-slate-700 px-1.5 py-0.5 text-[9px]">
+              {allMatches.length}
             </span>
+          </button>
+        </div>
+
+        <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-amber-300">
+          Draft only
+        </span>
+      </div>
+
+      {activeTab === "letter" && (
+        <>
+          <div className="mb-4 rounded-xl border border-slate-700 bg-slate-950/60 p-3">
+            <div className="space-y-2 text-xs">
+              <p>
+                <span className="font-bold text-slate-500">Date:</span>{" "}
+                <span className="text-slate-200">
+                  {appeal.date || "Not provided"}
+                </span>
+              </p>
+
+              <p>
+                <span className="font-bold text-slate-500">To:</span>{" "}
+                <span className="text-slate-200">
+                  {appeal.recipient || "Not provided"}
+                </span>
+              </p>
+
+              <p>
+                <span className="font-bold text-slate-500">Subject:</span>{" "}
+                <span className="text-slate-200">
+                  {appeal.subject || "Not provided"}
+                </span>
+              </p>
+            </div>
           </div>
-          <p className="text-[11px] text-slate-400">
-            Formulated with 100% verified non-hallucinatory clinical evidence
-          </p>
-        </div>
 
-        {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition shadow-xs"
-          >
-            {copied ? (
-              <Check className="h-3.5 w-3.5 text-emerald-400" />
-            ) : (
-              <Copy className="h-3.5 w-3.5 text-slate-400" />
-            )}
-            {copied ? "Copied" : "Copy"}
-          </button>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Appeal content
+            </span>
 
-          <button
-            type="button"
-            onClick={() => setEditing(!editing)}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition shadow-xs"
-          >
-            {editing ? <Eye className="h-3.5 w-3.5 text-cyan-400" /> : <Pencil className="h-3.5 w-3.5 text-cyan-400" />}
-            {editing ? "Preview" : "Edit"}
-          </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setEditing(!editing)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-[10px] font-bold text-slate-300 hover:bg-slate-700"
+              >
+                {editing ? (
+                  <>
+                    <Check className="h-3 w-3" />
+                    Done editing
+                  </>
+                ) : (
+                  <>
+                    <Pencil className="h-3 w-3" />
+                    Edit
+                  </>
+                )}
+              </button>
 
-          <button
-            type="button"
-            onClick={handleDownload}
-            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-indigo-500 transition shadow-md shadow-indigo-600/30"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export
-          </button>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-[10px] font-bold text-slate-300 hover:bg-slate-700"
+              >
+                {copied ? (
+                  <Check className="h-3 w-3 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                {copied ? "Copied" : "Copy"}
+              </button>
 
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-800 transition shadow-xs"
-            title="Print Packet"
-          >
-            <Printer className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+              <button
+                type="button"
+                onClick={handleDownload}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-[10px] font-bold text-slate-300 hover:bg-slate-700"
+              >
+                <Download className="h-3 w-3" />
+                Download
+              </button>
 
-      {/* Sub-tab Switcher: Letter Draft vs Citation Cross-Check */}
-      <div className="mb-3 flex items-center gap-1 rounded-lg bg-[#070D18] p-0.5 text-xs font-semibold border border-slate-800">
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("LETTER")}
-          className={`flex-1 flex items-center justify-center gap-1.5 rounded-md py-1 transition ${
-            activeSubTab === "LETTER"
-              ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md font-bold"
-              : "text-slate-400 hover:text-white"
-          }`}
-        >
-          <FileText className="h-3.5 w-3.5" />
-          Formal Appeal Letter
-        </button>
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-[10px] font-bold text-slate-300 hover:bg-slate-700"
+              >
+                <Printer className="h-3 w-3" />
+                Print
+              </button>
+            </div>
+          </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("CITATIONS")}
-          className={`flex-1 flex items-center justify-center gap-1.5 rounded-md py-1 transition ${
-            activeSubTab === "CITATIONS"
-              ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md font-bold"
-              : "text-slate-400 hover:text-white"
-          }`}
-        >
-          <Table className="h-3.5 w-3.5" />
-          Citations Table
-        </button>
-      </div>
+          {editing ? (
+            <textarea
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              className="min-h-[480px] w-full flex-1 resize-y rounded-xl border border-indigo-500/50 bg-slate-950 p-4 text-xs leading-6 text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+          ) : (
+            <pre className="min-h-[480px] flex-1 whitespace-pre-wrap break-words rounded-xl border border-slate-700/70 bg-slate-950/60 p-4 font-sans text-xs leading-6 text-slate-300">
+              {body}
+            </pre>
+          )}
 
-      {/* Main Letter Canvas */}
-      <div className="flex-1 overflow-y-auto rounded-xl border border-slate-800 bg-[#080E1C] shadow-inner p-5 font-sans text-slate-200">
-        {activeSubTab === "LETTER" ? (
-          <div>
-            {/* Formal Stationery Header */}
-            <div className="border-b-2 border-indigo-500/40 pb-4 mb-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-black uppercase tracking-wider text-white">
-                    Memorial Hermann Health System
-                  </h3>
-                  <p className="text-[11px] text-cyan-300 font-medium">
-                    Department of Orthopedic Surgery & Spinal Disorders
-                  </p>
-                  <p className="text-[10px] text-slate-400 font-mono">
-                    6411 Fannin St, Houston, TX 77030 · Clinical Desk: (713) 704-4000
-                  </p>
-                </div>
-                <div className="text-right">
-                  <span className="inline-block rounded border border-rose-500/40 bg-rose-950/80 px-2 py-0.5 text-[10px] font-bold text-rose-300 shadow-xs">
-                    EXPEDITED CLINICAL RE-REVIEW
+          <div className="mt-4 rounded-xl border border-amber-600/30 bg-amber-950/20 p-3">
+            <div className="flex items-start gap-2">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+
+              <p className="text-[10px] leading-relaxed text-amber-200">
+                This is an editable demonstration draft. Clinical facts,
+                policy requirements, source references, and patient details
+                must be checked by an authorized clinician. Editing or
+                exporting this document does not constitute approval or
+                submission.
+              </p>
+            </div>
+          </div>
+
+          {onGenerateDraft && (
+            <button
+              type="button"
+              onClick={handleRegenerate}
+              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-500/40 bg-indigo-500/10 px-4 py-3 text-xs font-bold text-indigo-300 hover:bg-indigo-500/20"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Regenerate Draft
+            </button>
+          )}
+        </>
+      )}
+
+      {activeTab === "citations" && (
+        <div className="flex-1 space-y-3">
+          <div className="rounded-xl border border-cyan-700/30 bg-cyan-950/20 p-3">
+            <div className="flex items-start gap-2">
+              <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
+
+              <p className="text-[10px] leading-relaxed text-cyan-200">
+                These are candidate evidence matches found through local
+                keyword search. They are not verified citations and should
+                not be treated as proof that a policy requirement is met.
+              </p>
+            </div>
+          </div>
+
+          {allMatches.length === 0 ? (
+            <div className="flex min-h-[260px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-700 bg-slate-950/40 p-6 text-center">
+              <BookOpen className="mb-3 h-8 w-8 text-slate-600" />
+
+              <h4 className="text-sm font-bold text-slate-300">
+                No evidence candidates yet
+              </h4>
+
+              <p className="mt-2 max-w-xs text-xs leading-relaxed text-slate-500">
+                Upload a PDF with extractable text and run Local Evidence
+                Search. Candidate matches will appear here for review.
+              </p>
+            </div>
+          ) : (
+            allMatches.map((match, index) => (
+              <div
+                key={`${match.documentId}-${match.page}-${index}`}
+                className="rounded-xl border border-slate-700 bg-slate-950/60 p-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-white">
+                      {match.filename}
+                    </p>
+
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      Page {match.page} · {match.category}
+                    </p>
+                  </div>
+
+                  <span className="shrink-0 rounded-lg border border-cyan-700/40 bg-cyan-950/40 px-2 py-1 text-[9px] font-bold text-cyan-300">
+                    Candidate
                   </span>
-                  <p className="text-[10px] text-slate-400 mt-1 font-mono">Date: {appeal.date}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Recipient & Subject Header */}
-            <div className="mb-4 text-xs bg-slate-900/90 p-3 rounded-lg border border-slate-800 space-y-1">
-              <div>
-                <strong className="text-cyan-400 font-semibold">TO:</strong> {appeal.recipient}
-              </div>
-              <div>
-                <strong className="text-cyan-400 font-semibold">RE:</strong> {appeal.subject}
-              </div>
-            </div>
-
-            {/* Editable or Formatted Body */}
-            {editing ? (
-              <textarea
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                className="min-h-[420px] w-full resize-y rounded-lg border border-indigo-500/50 bg-slate-950 p-4 font-sans text-xs text-slate-100 leading-relaxed outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-900/50 font-mono"
-                placeholder="Write or edit appeal letter..."
-              />
-            ) : (
-              <div className="whitespace-pre-wrap font-sans text-xs text-slate-200 leading-relaxed space-y-2">
-                {body}
-              </div>
-            )}
-
-            {/* Formal Physician Sign-off & Seal */}
-            <div className="mt-8 pt-4 border-t border-slate-800">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-slate-400">
-                    Respectfully submitted,
-                  </p>
-                  <p className="mt-2 text-xs font-bold text-white">
-                    Robert Vance, M.D., FAAOS
-                  </p>
-                  <p className="text-[10px] text-slate-400">
-                    Board-Certified Orthopedic Spine Surgeon
-                  </p>
-                  <p className="text-[10px] text-slate-500 font-mono">
-                    NPI: 1982736412 · State License: TX-M89124
-                  </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-950/60 p-2 text-emerald-300 text-[10px] font-semibold">
-                  <Stamp className="h-5 w-5 text-emerald-400 shrink-0" />
-                  <span>Digitally Attested & Signed via MedAuth EMR Gateway</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : (
-          /* Citations Table Tab */
-          <div className="text-xs space-y-3">
-            <h4 className="font-bold text-white">Verified Citation Evidentiary Provenance</h4>
-            <p className="text-[11px] text-slate-400">
-              Every sentence in the appeal is guaranteed against source PDFs with 0.0% hallucination risk.
-            </p>
-            <table className="min-w-full divide-y divide-slate-800 text-left text-xs border border-slate-800 rounded-lg overflow-hidden">
-              <thead className="bg-slate-900 text-[11px] font-bold text-slate-400 uppercase font-mono">
-                <tr>
-                  <th className="px-3 py-2">Requirement</th>
-                  <th className="px-3 py-2">Source Document</th>
-                  <th className="px-3 py-2">Page</th>
-                  <th className="px-3 py-2">Verification Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-850">
-                <tr>
-                  <td className="px-3 py-2 font-medium text-slate-200">6+ weeks Physical Therapy</td>
-                  <td className="px-3 py-2 text-slate-400">Doctor Clinical Note</td>
-                  <td className="px-3 py-2 font-bold text-cyan-400 font-mono">Page 1</td>
-                  <td className="px-3 py-2"><span className="text-emerald-300 bg-emerald-950/80 border border-emerald-500/40 px-2 py-0.5 rounded font-bold">100% Match</span></td>
-                </tr>
-                <tr>
-                  <td className="px-3 py-2 font-medium text-slate-200">L4-L5 Grade II Spondylolisthesis</td>
-                  <td className="px-3 py-2 text-slate-400">Lumbar MRI Imaging</td>
-                  <td className="px-3 py-2 font-bold text-cyan-400 font-mono">Page 1</td>
-                  <td className="px-3 py-2"><span className="text-emerald-300 bg-emerald-950/80 border border-emerald-500/40 px-2 py-0.5 rounded font-bold">100% Match</span></td>
-                </tr>
-                <tr>
-                  <td className="px-3 py-2 font-medium text-slate-200">Dynamic Flexion/Extension X-Rays</td>
-                  <td className="px-3 py-2 text-amber-400 italic">Order Pending (Remediation Active)</td>
-                  <td className="px-3 py-2 text-slate-500 font-mono">N/A</td>
-                  <td className="px-3 py-2"><span className="text-amber-300 bg-amber-950/80 border border-amber-500/40 px-2 py-0.5 rounded font-bold">Gap Flagged</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                <p className="mt-3 text-[10px] font-bold text-indigo-300">
+                  {match.criterion}
+                </p>
 
-      {/* Safety Notice Footer */}
-      <div className="mt-3 flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 p-2 text-[11px] text-slate-400">
-        <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-        <span>Enforces AMA & CMS prior authorization guidelines. All letter claims mapped to primary source documents.</span>
-      </div>
+                <blockquote className="mt-2 border-l-2 border-cyan-500/60 pl-3 text-xs leading-relaxed text-slate-300">
+                  "{match.quote}"
+                </blockquote>
+
+                {match.qualitySignals.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {match.qualitySignals.map((signal, signalIndex) => (
+                      <span
+                        key={signalIndex}
+                        className="rounded-md bg-slate-800 px-2 py-1 text-[9px] text-slate-400"
+                      >
+                        {signal}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {match.reviewFlags.length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    {match.reviewFlags.map((flag, flagIndex) => (
+                      <p
+                        key={flagIndex}
+                        className="flex items-start gap-1.5 text-[10px] text-amber-300"
+                      >
+                        <ShieldAlert className="mt-0.5 h-3 w-3 shrink-0" />
+                        {flag}
+                      </p>
+                    ))}
+                  </div>
+                )}
+
+                {onSelectQuote && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectQuote(
+                        match.quote,
+                        match.page,
+                        match.documentId
+                      )
+                    }
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-2 text-[10px] font-bold text-indigo-300 hover:bg-indigo-500/20"
+                  >
+                    Open source page
+                    <ExternalLink className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
     </div>
   );
-};
+}

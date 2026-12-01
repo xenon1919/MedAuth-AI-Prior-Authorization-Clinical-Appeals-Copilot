@@ -1,415 +1,376 @@
+
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  ZoomIn,
-  ZoomOut,
-  MapPin,
   FileText,
-  FileWarning,
-  Loader2,
+  FileImage,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  AlertTriangle,
   Eye,
+  FileWarning,
+  ExternalLink,
 } from "lucide-react";
-
-import { UploadedPDF } from "@/components/IntakeDropzone";
+import type { UploadedPDF } from "./IntakeDropzone";
 
 interface PDFViewerProps {
-  activeQuote?: string | null;
-  activePage?: number | null;
+  activeQuote: string | null;
+  activePage: number | null;
   uploadedPDFs: UploadedPDF[];
   selectedPDFId: string | null;
   onSelectPDF: (id: string | null) => void;
 }
 
-export const PDFViewer: React.FC<PDFViewerProps> = ({
+export function PDFViewer({
   activeQuote,
-  activePage = 1,
+  activePage,
   uploadedPDFs,
   selectedPDFId,
   onSelectPDF,
-}) => {
-  const [currentTab, setCurrentTab] = useState<
-    "clinic" | "mri" | "policy"
-  >("clinic");
+}: PDFViewerProps) {
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"PREVIEW" | "TEXT">("PREVIEW");
 
-  const [zoom, setZoom] = useState(100);
-  const [objectUrl, setObjectUrl] = useState<string | null>(null);
-
-  const [viewerMode, setViewerMode] = useState<
-    "preview" | "text"
-  >("preview");
-
-  const selectedDocument = uploadedPDFs.find(
-    (document) => document.id === selectedPDFId
+  const selectedDocument = useMemo(
+    () => uploadedPDFs.find((doc) => doc.id === selectedPDFId) ?? null,
+    [uploadedPDFs, selectedPDFId]
   );
 
-  useEffect(() => {
-    if (selectedPDFId) {
-      setViewerMode("preview");
-    }
-  }, [selectedPDFId]);
+  const currentPage = Math.max(1, activePage ?? 1);
 
   useEffect(() => {
-    if (!selectedDocument) {
-      setObjectUrl(null);
+    if (!selectedDocument?.file) {
+      setPreviewUrl(null);
       return;
     }
 
     const url = URL.createObjectURL(selectedDocument.file);
-    setObjectUrl(url);
+    setPreviewUrl(url);
 
-    return () => {
-      URL.revokeObjectURL(url);
-    };
+    return () => URL.revokeObjectURL(url);
   }, [selectedDocument]);
 
-  const selectDemoTab = (
-    tab: "clinic" | "mri" | "policy"
-  ) => {
-    setCurrentTab(tab);
-    onSelectPDF(null);
-    setZoom(100);
-    setViewerMode("preview");
+  useEffect(() => {
+    if (activeQuote) {
+      setViewMode("TEXT");
+    }
+  }, [activeQuote, activePage, selectedPDFId]);
+
+  const currentExtractedPage = selectedDocument?.extractedPages.find(
+    (page) => page.pageNumber === currentPage
+  );
+
+  const totalPages = selectedDocument?.extractedPages.length ?? 0;
+
+  const goToPage = (page: number) => {
+    if (!selectedDocument || totalPages === 0) return;
+
+    const safePage = Math.min(Math.max(page, 1), totalPages);
+
+    // The parent controls the active citation page.
+    // Page navigation remains local to this viewer.
+    setLocalPage(safePage);
   };
 
-  const selectUploadedDocument = (id: string) => {
-    onSelectPDF(id || null);
-    setZoom(100);
-    setViewerMode("preview");
+  const [localPage, setLocalPage] = useState(1);
+
+  useEffect(() => {
+    setLocalPage(currentPage);
+  }, [selectedPDFId, currentPage]);
+
+  const displayedPage = selectedDocument
+    ? selectedDocument.extractedPages.find(
+        (page) => page.pageNumber === localPage
+      )
+    : null;
+
+  const highlightQuote = (text: string, quote: string | null) => {
+    if (!quote?.trim()) return text;
+
+    const index = text.toLowerCase().indexOf(quote.toLowerCase());
+
+    if (index === -1) return text;
+
+    return (
+      <>
+        {text.slice(0, index)}
+        <mark className="rounded bg-amber-300/30 px-0.5 text-amber-100">
+          {text.slice(index, index + quote.length)}
+        </mark>
+        {text.slice(index + quote.length)}
+      </>
+    );
   };
 
-  const isUploadedDocument = Boolean(selectedDocument);
+  const openOriginalPDF = () => {
+    if (!previewUrl) return;
+
+    window.open(
+      `${previewUrl}#page=${localPage}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
 
   return (
-    <div className="flex h-full flex-col rounded-xl border border-slate-800/90 bg-[#0B1323]/90 shadow-xl overflow-hidden text-slate-200">
-      {/* Document Toolbar */}
-      <div className="flex flex-col gap-2 border-b border-slate-800 bg-[#090F1C] px-3 py-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex gap-1.5 overflow-x-auto">
-            <button
-              onClick={() => selectDemoTab("clinic")}
-              className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-                !selectedPDFId && currentTab === "clinic"
-                  ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md font-bold"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              Doctor Note
-            </button>
-
-            <button
-              onClick={() => selectDemoTab("mri")}
-              className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-                !selectedPDFId && currentTab === "mri"
-                  ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md font-bold"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              MRI Report
-            </button>
-
-            <button
-              onClick={() => selectDemoTab("policy")}
-              className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-                !selectedPDFId && currentTab === "policy"
-                  ? "bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md font-bold"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              Aetna Policy
-            </button>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1 text-slate-400">
-            <button
-              onClick={() => setZoom((value) => Math.min(value + 10, 150))}
-              title="Zoom in"
-              className="rounded p-1 hover:bg-slate-800 hover:text-white"
-            >
-              <ZoomIn className="h-4 w-4" />
-            </button>
-
-            <span className="text-[10px] font-mono font-medium text-cyan-300">
-              {zoom}%
-            </span>
-
-            <button
-              onClick={() => setZoom((value) => Math.max(value - 10, 70))}
-              title="Zoom out"
-              className="rounded p-1 hover:bg-slate-800 hover:text-white"
-            >
-              <ZoomOut className="h-4 w-4" />
-            </button>
+    <div className="flex h-full min-h-[520px] flex-col overflow-hidden rounded-2xl border border-slate-800 bg-[#0B1120]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 p-4">
+        <div className="flex items-center gap-2">
+          <FileText className="h-5 w-5 text-cyan-400" />
+          <div>
+            <h2 className="text-sm font-semibold text-white">
+              Document Viewer
+            </h2>
+            <p className="text-[10px] text-slate-500">
+              Uploaded source documents
+            </p>
           </div>
         </div>
 
-        {/* Uploaded Document Selector */}
-        {uploadedPDFs.length > 0 && (
-          <select
-            value={selectedPDFId ?? ""}
-            onChange={(event) =>
-              selectUploadedDocument(event.target.value)
-            }
-            className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white outline-none focus:border-cyan-400 font-mono"
-          >
-            <option value="">View demo documents</option>
-            {uploadedPDFs.map((document) => (
-              <option key={document.id} value={document.id}>
-                {document.filename}
-              </option>
-            ))}
-          </select>
-        )}
-
-        {/* Preview / Extracted Text Switch */}
-        {isUploadedDocument && (
-          <div className="flex rounded-lg bg-slate-900 p-1 gap-1 border border-slate-800">
-            <button
-              onClick={() => setViewerMode("preview")}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition ${
-                viewerMode === "preview"
-                  ? "bg-indigo-600 text-white shadow-sm font-bold"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              <Eye className="h-3.5 w-3.5" />
-              PDF Preview
-            </button>
-
-            <button
-              onClick={() => setViewerMode("text")}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition ${
-                viewerMode === "text"
-                  ? "bg-indigo-600 text-white shadow-sm font-bold"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              <FileText className="h-3.5 w-3.5" />
-              Extracted Text
-            </button>
-          </div>
-        )}
+        <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[9px] text-slate-400">
+          {uploadedPDFs.length} document
+          {uploadedPDFs.length === 1 ? "" : "s"}
+        </span>
       </div>
 
-      {/* Uploaded Document Viewer */}
-      {selectedDocument ? (
-        <div className="flex min-h-0 flex-1 flex-col bg-slate-950">
-          <div className="border-b border-slate-800 bg-[#0A101E] px-3 py-2">
-            <p className="truncate text-xs font-semibold text-white">
-              {selectedDocument.filename}
-            </p>
+      <div className="border-b border-slate-800 p-3">
+        <label className="mb-2 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          Select source document
+        </label>
 
-            <p className="text-[10px] text-slate-400 font-mono">
-              {selectedDocument.extractionStatus === "COMPLETED"
-                ? `${selectedDocument.extractedPages.length} pages processed`
-                : selectedDocument.extractionStatus === "PROCESSING"
-                ? "Extracting document text..."
-                : "Document extraction failed"}
-            </p>
+        <select
+          value={selectedPDFId ?? ""}
+          onChange={(event) =>
+            onSelectPDF(event.target.value || null)
+          }
+          className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-slate-200 outline-none focus:border-cyan-500"
+        >
+          <option value="">Choose an uploaded document</option>
+
+          {uploadedPDFs.map((document) => (
+            <option key={document.id} value={document.id}>
+              {document.filename}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {!selectedDocument && (
+        <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-800 bg-slate-900">
+            <FileText className="h-8 w-8 text-slate-600" />
           </div>
 
-          {/* Actual PDF Preview */}
-          {viewerMode === "preview" && (
-            <div className="min-h-0 flex-1 overflow-auto p-2">
-              {objectUrl ? (
-                <iframe
-                  key={`${selectedDocument.id}-${activePage ?? 1}`}
-                  src={`${objectUrl}#page=${activePage ?? 1}`}
-                  title={`PDF viewer: ${selectedDocument.filename}`}
-                  className="h-full min-h-[450px] w-full rounded border border-slate-700 bg-white"
-                  style={{ zoom: `${zoom}%` }}
-                />
-              ) : (
-                <div className="flex h-full min-h-[300px] items-center justify-center text-sm text-slate-400">
-                  Loading PDF preview...
-                </div>
-              )}
-            </div>
-          )}
+          <h3 className="mt-4 text-sm font-semibold text-slate-300">
+            No document selected
+          </h3>
 
-          {/* Extracted Text Viewer */}
-          {viewerMode === "text" && (
-            <div className="min-h-0 flex-1 overflow-y-auto p-3">
-              {selectedDocument.extractionStatus === "PROCESSING" && (
-                <div className="flex flex-col items-center justify-center gap-3 py-12 text-slate-400">
-                  <Loader2 className="h-7 w-7 animate-spin text-cyan-400" />
-                  <p className="text-sm font-medium">
-                    Extracting text from your PDF...
-                  </p>
-                </div>
-              )}
-
-              {selectedDocument.extractionStatus === "FAILED" && (
-                <div className="rounded-lg border border-red-500/40 bg-red-950/40 p-4 text-red-300">
-                  <FileWarning className="mb-2 h-6 w-6" />
-                  <p className="text-sm font-semibold">
-                    Text extraction failed
-                  </p>
-                  <p className="mt-1 text-xs">
-                    {selectedDocument.extractionError ||
-                      "Unable to extract text from this document."}
-                  </p>
-                </div>
-              )}
-
-              {selectedDocument.extractionStatus === "COMPLETED" && (
-                <>
-                  {selectedDocument.extractedPages.length === 0 ? (
-                    <div className="rounded-lg border border-amber-500/40 bg-amber-950/40 p-4 text-amber-300">
-                      <FileWarning className="mb-2 h-6 w-6" />
-                      <p className="text-sm font-semibold">
-                        No selectable text found
-                      </p>
-                      <p className="mt-1 text-xs">
-                        This PDF may contain scanned images. OCR is not implemented yet.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <div className="mb-3 flex items-center justify-between">
-                        <p className="text-xs font-semibold text-slate-300">
-                          Extracted document content
-                        </p>
-                        <span className="rounded-full bg-emerald-950/80 px-2 py-1 text-[10px] font-semibold text-emerald-300 border border-emerald-500/40 font-mono">
-                          TEXT AVAILABLE
-                        </span>
-                      </div>
-
-                      {selectedDocument.extractedPages.map((page) => (
-                        <div
-                          key={page.pageNumber}
-                          className={`rounded-lg border bg-slate-900/90 p-3 shadow-md ${
-                            activePage === page.pageNumber
-                              ? "border-cyan-400 ring-1 ring-cyan-400/40"
-                              : "border-slate-800"
-                          }`}
-                        >
-                          <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">
-                            <div className="flex items-center gap-2">
-                              <FileText className="h-4 w-4 text-cyan-400" />
-                              <span className="text-xs font-bold text-white font-mono">
-                                Page {page.pageNumber}
-                              </span>
-                            </div>
-
-                            {activePage === page.pageNumber && (
-                              <span className="rounded-full bg-cyan-950/80 px-2 py-0.5 text-[9px] font-semibold text-cyan-300 border border-cyan-700/50 font-mono">
-                                REFERENCED PAGE
-                              </span>
-                            )}
-                          </div>
-
-                          <p
-                            className="whitespace-pre-wrap break-words text-slate-300 leading-relaxed font-mono"
-                            style={{ fontSize: `${Math.max(10, zoom * 0.12)}px` }}
-                          >
-                            {page.text || "No selectable text on this page."}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      ) : (
-        /* Demo Document Viewer */
-        <div className="relative flex-1 overflow-y-auto bg-[#070D18] p-4">
-          <div
-            className="mx-auto max-w-xl rounded-xl border border-slate-700/80 bg-[#0B1222] p-6 shadow-2xl font-sans text-xs text-slate-200 leading-relaxed min-h-[480px] origin-top"
-            style={{ zoom: `${zoom}%` }}
-          >
-            <div className="border-b border-slate-800 pb-3 mb-4 text-slate-400 text-[11px] flex justify-between font-mono">
-              <span className="text-cyan-400">
-                {currentTab === "clinic"
-                  ? "MEMORIAL ORTHOPEDIC CENTER • VISIT DATE: 2026-10-20"
-                  : currentTab === "mri"
-                  ? "LUMBAR SPINE MRI REPORT"
-                  : "AETNA COMMERCIAL POLICY CPB #0016"}
-              </span>
-
-              <span className="font-bold text-white">
-                PAGE {activePage ?? 1}
-              </span>
-            </div>
-
-            {currentTab === "clinic" ? (
-              <>
-                <h3 className="font-bold text-sm text-white mb-2">
-                  PHYSICAL EXAMINATION & THERAPY REVIEW
-                </h3>
-
-                <p className="mb-3 text-slate-300">
-                  Patient Sarah Jenkins returns for surgical consultation
-                  regarding persistent low back pain radiating into the
-                  right lower extremity.
-                </p>
-
-                <div
-                  className={`my-3 rounded-lg border-2 p-3 transition-all ${
-                    activeQuote &&
-                    activeQuote.toLowerCase().includes("physical therapy")
-                      ? "border-emerald-400 bg-emerald-950/60 shadow-lg shadow-emerald-950/50 ring-2 ring-emerald-400/40"
-                      : "border-slate-800 bg-slate-900/60"
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-300 mb-1 font-mono">
-                    <MapPin className="h-3 w-3" />
-                    <span>
-                      CITATION ANCHOR • Clinic Note • Page 2
-                    </span>
-                  </div>
-
-                  <p className="text-emerald-100 font-medium text-xs">
-                    “Patient completed 8 weeks of formal physical
-                    therapy (twice weekly) focusing on core stabilization
-                    without sustained functional improvement.”
-                  </p>
-                </div>
-
-                <p className="mb-3 text-slate-300">
-                  Gait is antalgic favoring the right leg. Straight leg
-                  raise positive on the right at 35 degrees.
-                </p>
-
-                <p className="mb-3 text-slate-300">
-                  <strong>Prior Interventions:</strong> Trial of
-                  conservative medication and guided injections provided
-                  only transient relief.
-                </p>
-              </>
-            ) : currentTab === "mri" ? (
-              <>
-                <h3 className="font-bold text-sm text-white mb-2">
-                  LUMBAR SPINE MRI FINDINGS
-                </h3>
-
-                <p className="mb-3 text-slate-300">
-                  This is a demonstration document view. Select an
-                  uploaded PDF above to inspect its actual contents.
-                </p>
-              </>
-            ) : (
-              <>
-                <h3 className="font-bold text-sm text-white mb-2">
-                  INSURANCE POLICY
-                </h3>
-
-                <p className="mb-3 text-slate-300">
-                  This is a demonstration policy view. Select an
-                  uploaded PDF above to inspect its actual contents.
-                </p>
-              </>
-            )}
-
-            <div className="mt-8 border-t border-slate-800 pt-3 text-[10px] text-slate-500 font-mono">
-              Demonstration content • Not an actual patient record
-            </div>
-          </div>
+          <p className="mt-2 max-w-xs text-xs leading-relaxed text-slate-500">
+            Upload a clinical note, imaging report or payer policy to view
+            its original PDF and extracted text here.
+          </p>
         </div>
       )}
+
+      {selectedDocument && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-3 py-2">
+            <div className="flex min-w-0 items-center gap-2">
+              {selectedDocument.category === "LAB_IMAGING" ? (
+                <FileImage className="h-4 w-4 shrink-0 text-violet-400" />
+              ) : (
+                <FileText className="h-4 w-4 shrink-0 text-cyan-400" />
+              )}
+
+              <span className="truncate text-xs font-medium text-slate-300">
+                {selectedDocument.filename}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1">
+              <button
+                onClick={() => setViewMode("PREVIEW")}
+                className={`rounded-md px-2.5 py-1.5 text-[10px] font-medium ${
+                  viewMode === "PREVIEW"
+                    ? "bg-cyan-500/15 text-cyan-300"
+                    : "text-slate-500 hover:text-white"
+                }`}
+              >
+                PDF
+              </button>
+
+              <button
+                onClick={() => setViewMode("TEXT")}
+                className={`rounded-md px-2.5 py-1.5 text-[10px] font-medium ${
+                  viewMode === "TEXT"
+                    ? "bg-cyan-500/15 text-cyan-300"
+                    : "text-slate-500 hover:text-white"
+                }`}
+              >
+                Extracted text
+              </button>
+            </div>
+          </div>
+
+          {selectedDocument.extractionStatus === "PROCESSING" && (
+            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-cyan-400 border-t-transparent" />
+              <p className="mt-4 text-sm text-slate-300">
+                Extracting document text...
+              </p>
+            </div>
+          )}
+
+          {selectedDocument.extractionStatus === "FAILED" && (
+            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+              <FileWarning className="h-10 w-10 text-rose-400" />
+              <p className="mt-3 text-sm font-semibold text-rose-300">
+                Document extraction failed
+              </p>
+              <p className="mt-2 text-xs text-slate-500">
+                {selectedDocument.extractionError ??
+                  "This document could not be processed."}
+              </p>
+            </div>
+          )}
+
+          {selectedDocument.extractionStatus === "NEEDS_OCR" && (
+            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+              <AlertTriangle className="h-10 w-10 text-amber-400" />
+              <p className="mt-3 text-sm font-semibold text-amber-300">
+                OCR required
+              </p>
+              <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-500">
+                This PDF has no selectable text. Its original file can still
+                be viewed, but text-based evidence search is unavailable.
+              </p>
+
+              {previewUrl && (
+                <button
+                  onClick={openOriginalPDF}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-cyan-300 hover:bg-slate-800"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Open original PDF
+                </button>
+              )}
+            </div>
+          )}
+
+          {selectedDocument.extractionStatus === "COMPLETED" && (
+            <>
+              <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/40 px-3 py-2">
+                <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                  <Eye className="h-3.5 w-3.5" />
+                  {viewMode === "PREVIEW"
+                    ? "Original PDF preview"
+                    : "Extracted document text"}
+                </div>
+
+                {viewMode === "TEXT" && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => goToPage(localPage - 1)}
+                      disabled={localPage <= 1}
+                      className="rounded-md p-1 text-slate-400 hover:bg-slate-800 disabled:opacity-30"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+
+                    <span className="text-[10px] tabular-nums text-slate-400">
+                      Page {localPage} / {totalPages}
+                    </span>
+
+                    <button
+                      onClick={() => goToPage(localPage + 1)}
+                      disabled={localPage >= totalPages}
+                      className="rounded-md p-1 text-slate-400 hover:bg-slate-800 disabled:opacity-30"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-auto bg-[#080D18]">
+                {viewMode === "PREVIEW" && previewUrl && (
+                  <iframe
+                    key={`${selectedDocument.id}-${previewUrl}`}
+                    src={`${previewUrl}#page=${localPage}&toolbar=1&navpanes=0`}
+                    title={`PDF preview: ${selectedDocument.filename}`}
+                    className="h-full min-h-[480px] w-full border-0 bg-white"
+                  />
+                )}
+
+                {viewMode === "TEXT" && (
+                  <div className="p-4">
+                    {displayedPage ? (
+                      <div className="mx-auto max-w-3xl rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+                        <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                            {selectedDocument.filename}
+                          </span>
+                          <span className="text-[10px] text-slate-500">
+                            Page {displayedPage.pageNumber}
+                          </span>
+                        </div>
+
+                        {activeQuote && (
+                          <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
+                            <Search className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                            <p className="text-[10px] leading-relaxed text-amber-200">
+                              Selected evidence quotation is highlighted when
+                              it appears in the extracted text.
+                            </p>
+                          </div>
+                        )}
+
+                        <p className="whitespace-pre-wrap break-words text-xs leading-7 text-slate-300">
+                          {highlightQuote(
+                            displayedPage.text,
+                            activeQuote
+                          )}
+                        </p>
+
+                        {activeQuote &&
+                          !displayedPage.text
+                            .toLowerCase()
+                            .includes(activeQuote.toLowerCase()) && (
+                            <p className="mt-4 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-[10px] leading-relaxed text-amber-300">
+                              The selected quotation was not found as an exact
+                              text sequence on this page. Check the original
+                              PDF before relying on this citation.
+                            </p>
+                          )}
+                      </div>
+                    ) : (
+                      <div className="py-16 text-center">
+                        <FileText className="mx-auto h-8 w-8 text-slate-700" />
+                        <p className="mt-3 text-xs text-slate-500">
+                          No extracted text is available for this page.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      <div className="border-t border-slate-800 bg-slate-900/50 p-3">
+        <div className="flex items-start gap-2">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+          <p className="text-[10px] leading-relaxed text-slate-500">
+            Extracted text is provided for navigation and review. Always
+            confirm quotations, page numbers and clinical context against
+            the original PDF.
+          </p>
+        </div>
+      </div>
     </div>
   );
-};
+}
