@@ -12,6 +12,10 @@ class Settings(BaseModel):
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
     GEMINI_FLASH_MODEL: str = os.getenv("GEMINI_FLASH_MODEL", "gemini-3.8-flash")
     GEMINI_PRO_MODEL: str = os.getenv("GEMINI_PRO_MODEL", "gemini-3.8-pro")
+    # Comma-separated models tried in order when the primary model errors or times out
+    GEMINI_FALLBACK_MODELS: str = os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash")
+    # Max seconds to wait for a single Gemini call before giving up on that model
+    GEMINI_TIMEOUT_SECONDS: float = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "60"))
     OLOSTEP_API_KEY: str = os.getenv("OLOSTEP_API_KEY", "")
 
 settings = Settings()

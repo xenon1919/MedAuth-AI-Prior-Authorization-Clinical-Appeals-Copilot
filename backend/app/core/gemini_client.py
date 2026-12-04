@@ -1,3 +1,4 @@
+import asyncio
 import os
 from typing import Optional, Any
 from app.core.config import settings
@@ -36,26 +37,37 @@ class GeminiService:
         response_schema: Any,
         model_name: Optional[str] = None
     ) -> Any:
-        model = model_name or settings.GEMINI_FLASH_MODEL
-
         if not self.is_live:
             return None
 
-        try:
-            config = types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                temperature=0.1,
-                response_mime_type="application/json",
-                response_schema=response_schema
-            )
-            response = self.client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config=config
-            )
-            return response.parsed if hasattr(response, 'parsed') and response.parsed else response.text
-        except Exception as e:
-            print(f"[GeminiService] Generation failed: {e}")
-            return None
+        primary = model_name or settings.GEMINI_FLASH_MODEL
+        fallbacks = [m.strip() for m in settings.GEMINI_FALLBACK_MODELS.split(",") if m.strip()]
+        models = [primary] + [m for m in fallbacks if m != primary]
+
+        config = types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=0.1,
+            response_mime_type="application/json",
+            response_schema=response_schema
+        )
+
+        for model in models:
+            try:
+                response = await asyncio.wait_for(
+                    self.client.aio.models.generate_content(
+                        model=model,
+                        contents=prompt,
+                        config=config
+                    ),
+                    timeout=settings.GEMINI_TIMEOUT_SECONDS,
+                )
+                return response.parsed if hasattr(response, 'parsed') and response.parsed else response.text
+            except asyncio.TimeoutError:
+                print(f"[GeminiService] {model} timed out after {settings.GEMINI_TIMEOUT_SECONDS}s")
+            except Exception as e:
+                print(f"[GeminiService] {model} generation failed: {e}")
+
+        # All models failed: caller falls back to the deterministic engine
+        return None
 
 gemini_service = GeminiService()
