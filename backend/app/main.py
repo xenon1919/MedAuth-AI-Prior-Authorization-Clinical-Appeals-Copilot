@@ -25,10 +25,12 @@ app = FastAPI(
     description="Prior Authorization & Clinical Denial Appeals Copilot for Homingo Hackathon (Track C1)"
 )
 
-# Enable CORS for Next.js frontend
+# Enable CORS for Next.js frontend.
+# ALLOWED_ORIGINS: comma-separated list of frontend origins ("*" = allow all, default for local dev).
+_allowed_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

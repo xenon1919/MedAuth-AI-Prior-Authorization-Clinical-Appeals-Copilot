@@ -1,0 +1,7 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "backend/Dockerfile", "-t", "${_IMAGE}", "."]
+  # Run the backend test suite inside the built image (offline mode, no API keys)
+  - name: gcr.io/cloud-builders/docker
+    args: ["run", "--rm", "-w", "/app", "-e", "GEMINI_API_KEY=", "-e", "OLOSTEP_API_KEY=", "${_IMAGE}", "python", "-m", "pytest", "backend/tests", "-q"]
+images: ["${_IMAGE}"]

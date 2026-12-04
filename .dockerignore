@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/.next
+**/__pycache__
+**/*.pyc
+.env
+.env*
+*.pdf
+!datasets/sample_cases/*.pdf
+frontend
